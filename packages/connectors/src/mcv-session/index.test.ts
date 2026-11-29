@@ -166,7 +166,7 @@ describe("login flow (fake MCV)", () => {
   it("logs in and keeps the session cookie", async () => {
     process.env.MCV_WEB_BASE_URL = "http://mcv.test";
     const { fetchImpl, calls } = fakeMcv("right");
-    const jar = await mcvLogin("6933243721", "right", fetchImpl);
+    const jar = await mcvLogin("6900000000", "right", fetchImpl);
     expect((await jar.getCookieString("http://mcv.test/")).includes("laravel_session=ok")).toBe(
       true,
     );
@@ -176,7 +176,7 @@ describe("login flow (fake MCV)", () => {
   it("reports a wrong password once, without retrying", async () => {
     process.env.MCV_WEB_BASE_URL = "http://mcv.test";
     const { fetchImpl, calls } = fakeMcv("right");
-    await expect(mcvLogin("6933243721", "wrong", fetchImpl)).rejects.toBeInstanceOf(
+    await expect(mcvLogin("6900000000", "wrong", fetchImpl)).rejects.toBeInstanceOf(
       McvWrongPasswordError,
     );
     expect(calls.filter((c) => c.startsWith("POST"))).toHaveLength(1);

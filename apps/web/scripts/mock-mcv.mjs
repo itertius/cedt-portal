@@ -69,7 +69,7 @@ const json = (res, status, body) => {
 };
 
 // ---- MyCourseVille website (CUNET login + pending panel) ----------------------------------------
-// Login: CUNET 6933243721 / cunet-pass. Hooks: POST /__test/web/expire, GET /__test/web/stats,
+// Login: CUNET 6900000000 / cunet-pass. Hooks: POST /__test/web/expire, GET /__test/web/stats,
 // PUT /__test/web/password (change the account password), PUT /__test/web/panel (replace items).
 const web = { password: "cunet-pass", sessions: new Set(), logins: 0, failedLogins: 0 };
 const COURSE_TITLES = {
@@ -132,7 +132,7 @@ async function handleWeb(req, res, url) {
     const body = await readBody(req);
     if (body.get("_token") !== "csrf-123") return html(res, 419, "Page expired");
     web.logins++;
-    if (body.get("username") !== "6933243721" || body.get("password") !== web.password) {
+    if (body.get("username") !== "6900000000" || body.get("password") !== web.password) {
       web.failedLogins++;
       return html(res, 200, '<div class="alert">ชื่อบัญชี หรือ รหัสผ่านผิดพลาด</div>');
     }

@@ -31,7 +31,7 @@ export function McvConnectForm() {
             required
             autoComplete="username"
             inputMode="numeric"
-            placeholder="6933243721"
+            placeholder="6900000000"
           />
         </label>
         <label>

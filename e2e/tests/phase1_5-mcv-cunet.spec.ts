@@ -4,7 +4,7 @@ import { dbQuery } from "../support/helpers";
 
 // Phase 1.5f: MyCourseVille via the student's own CUNET login (owner-approved rule), gated by
 // MCV_PASSWORD_SYNC_EMAILS = owner@example.com.
-const CUNET = "6933243721";
+const CUNET = "6900000000";
 const PASSWORD = "cunet-pass";
 const stats = async (page: Page) =>
   (await (await page.request.get(`${E2E.mcvURL}/__test/web/stats`)).json()) as { logins: number };

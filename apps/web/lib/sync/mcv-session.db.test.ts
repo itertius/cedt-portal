@@ -15,7 +15,7 @@ describe("CUNET password sync gate", () => {
     process.env.MCV_PASSWORD_SYNC_EMAILS = "owner@example.com, @student.chula.ac.th";
     process.env.CREDENTIAL_ENCRYPTION_KEY = "k".repeat(40);
     expect(mcvPasswordSyncAllowed("Owner@Example.com")).toBe(true);
-    expect(mcvPasswordSyncAllowed("6933243721@student.chula.ac.th")).toBe(true);
+    expect(mcvPasswordSyncAllowed("6900000000@student.chula.ac.th")).toBe(true);
     expect(mcvPasswordSyncAllowed("someone@gmail.com")).toBe(false);
     process.env.CREDENTIAL_ENCRYPTION_KEY = "too-short";
     expect(mcvPasswordSyncAllowed("owner@example.com")).toBe(false);
@@ -88,8 +88,8 @@ run("CUNET session sync (database)", () => {
 
   it("the stored login is encrypted with the separate key, unreadable with the auth secret", async () => {
     const key = "separate-credential-key-separate-credential-key";
-    await saveCredential(userId, "mcv", JSON.stringify({ u: "6933243721", p: "pw-secret" }), {
-      label: "6933243721",
+    await saveCredential(userId, "mcv", JSON.stringify({ u: "6900000000", p: "pw-secret" }), {
+      label: "6900000000",
       key,
     });
     const [raw] = await db()
