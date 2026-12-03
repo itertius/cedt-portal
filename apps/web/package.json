@@ -12,7 +12,7 @@
   "dependencies": {
     "@cedt-hub/connectors": "workspace:*",
     "@cedt-hub/db": "workspace:*",
-    "better-auth": "1.7.28",
+    "better-auth": "1.7.29",
     "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
