@@ -92,8 +92,8 @@ export async function confirmAction(userId: string, id: string): Promise<Confirm
 
   const setStatus = (status: "pending" | "dismissed") =>
     db.update(aiAction).set({ status }).where(eq(aiAction.id, claimed.id));
+  let resultId: string | null = null;
   try {
-    let resultId: string | null = null;
     let startsAt: Date;
     if (claimed.kind === "event") {
       const parsed = parseEventProposal(claimed.payload as EventProposal);
@@ -116,7 +116,8 @@ export async function confirmAction(userId: string, id: string): Promise<Confirm
     await db.update(aiAction).set({ resultId }).where(eq(aiAction.id, claimed.id));
     return { ok: true, kind: claimed.kind, resultId, startsAt };
   } catch (err) {
-    await setStatus("pending"); // let the user retry after a transient failure
+    // Retryable only if nothing was created; once it exists, a retry would make a duplicate.
+    if (!resultId) await setStatus("pending");
     throw err;
   }
 }

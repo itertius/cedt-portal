@@ -3,19 +3,20 @@ import { randomUUID } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import type { BetaMessageParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import { schema } from "@cedt-hub/db";
-import { asc, eq } from "@cedt-hub/db/orm";
+import { and, asc, eq, sql } from "@cedt-hub/db/orm";
 import { getDb } from "../db";
 import { aiEnabled, anthropic, BASE_PARAMS } from "./client";
 import { buildTools, nowContext, systemPrompt } from "./tools";
 import { logUsage, overCap } from "./usage";
 
-const { aiMessage } = schema;
+const { aiAction, aiMessage, appState } = schema;
 
 export type Effort = "low" | "medium" | "high";
 
 export type ChatResult =
   | { status: "ok"; text: string; proposed: string[] }
   | { status: "limit" }
+  | { status: "busy" }
   | { status: "disabled" }
   | { status: "error" };
 
@@ -79,6 +80,43 @@ export async function runChat(
   // Checked before any request, so an over-cap user never reaches the API.
   if (await overCap(userId, now)) return { status: "limit" };
 
+  // One turn at a time per user (two tabs would otherwise both build on the same history).
+  if (!(await lockTurn(userId))) return { status: "busy" };
+  try {
+    return await runTurn(userId, text, effort, now);
+  } finally {
+    await unlockTurn(userId);
+  }
+}
+
+const turnKey = (userId: string) => `ai-turn:${userId}`;
+
+/** Take the per-user turn lock; a lock older than 3 minutes is a crashed turn and is taken over. */
+async function lockTurn(userId: string): Promise<boolean> {
+  const rows = await getDb()
+    .insert(appState)
+    .values({ key: turnKey(userId), value: "1" })
+    .onConflictDoUpdate({
+      target: appState.key,
+      set: { updatedAt: sql`now()` },
+      setWhere: sql`${appState.updatedAt} < now() - interval '3 minutes'`,
+    })
+    .returning({ key: appState.key });
+  return rows.length > 0;
+}
+
+async function unlockTurn(userId: string) {
+  await getDb()
+    .delete(appState)
+    .where(eq(appState.key, turnKey(userId)));
+}
+
+async function runTurn(
+  userId: string,
+  text: string,
+  effort: Effort,
+  now: Date,
+): Promise<ChatResult> {
   const rows = await loadMessages(userId);
   const history = trimHistory(
     rows.map((r) => ({ role: r.role, content: r.content }) as BetaMessageParam),
@@ -110,10 +148,16 @@ export async function runChat(
   });
 
   let last: Anthropic.Beta.BetaMessage | undefined;
+  let capped = false;
   try {
     for await (const message of runner) {
       last = message;
       await logUsage(userId, "chat", message);
+      // Re-checked per step: one turn of 8 steps could otherwise run dollars past the cap.
+      if (message.stop_reason === "tool_use" && (await overCap(userId, now))) {
+        capped = true;
+        break;
+      }
     }
   } catch (err) {
     // Log the status only: request bodies hold the student's data.
@@ -121,21 +165,29 @@ export async function runChat(
       "assistant request failed:",
       err instanceof Anthropic.APIError ? `${err.status} ${err.name}` : (err as Error).name,
     );
+    last = undefined;
+  }
+  if (!last) {
+    // The turn is not stored, so its proposals would have no reply to show under.
+    await getDb()
+      .delete(aiAction)
+      .where(and(eq(aiAction.turnId, turnId), eq(aiAction.status, "pending")));
     return { status: "error" };
   }
-  if (!last) return { status: "error" };
 
-  const all = runner.params.messages;
-  const reply = finalText(last);
-  // An empty assistant turn (e.g. a refusal) can't be sent back next time; store the plain
-  // message instead, which is also what the UI shows.
-  const added = all
-    .slice(history.length)
-    .map((m) =>
-      m.role === "assistant" && Array.isArray(m.content) && m.content.length === 0
-        ? { ...m, content: [{ type: "text" as const, text: reply }] }
-        : m,
-    );
+  const added = runner.params.messages.slice(history.length);
+  const reply = capped
+    ? "I hit the monthly AI limit before finishing. It resets on the 1st."
+    : finalText(last);
+  const plain = { role: "assistant" as const, content: [{ type: "text" as const, text: reply }] };
+  if (added.at(-1)?.role === "user") {
+    // max_iterations: the runner already answered the last tool calls; close the turn in words.
+    added.push(plain);
+  } else if (last.stop_reason !== "end_turn" || last.content.length === 0) {
+    // A refused, cut-off or interrupted reply (maybe empty, maybe an unanswered tool_use) can't
+    // be sent back next time; store the plain message instead, which is also what the UI shows.
+    added[added.length - 1] = plain;
+  }
   // Explicit, increasing timestamps keep the order (now() is the same for one insert).
   const base = now.getTime();
   await getDb()

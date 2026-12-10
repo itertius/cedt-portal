@@ -1,6 +1,6 @@
 import { schema } from "@cedt-hub/db";
 import { eq, inArray } from "@cedt-hub/db/orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getDb } from "../db";
 import { confirmAction, dismissAction, proposeAction } from "./actions";
 import { generateBriefing } from "./briefing";
@@ -87,6 +87,50 @@ run("assistant actions and usage (database)", () => {
     const out = String(await search?.run({ query: "อินทิเกรต" } as never));
     expect(out).toContain("การอินทิเกรตแบบแยกส่วน");
     expect(out).not.toContain("other");
+  });
+
+  it("list_tasks ignores a userId the model injects", async () => {
+    await db()
+      .insert(schema.task)
+      .values([
+        {
+          userId: me,
+          source: "hub",
+          sourceId: `${me}-t`,
+          title: "mine HW",
+          dueAt: new Date(Date.now() + 86_400_000),
+        },
+        {
+          userId: other,
+          source: "hub",
+          sourceId: `${other}-t`,
+          title: "theirs HW",
+          dueAt: new Date(Date.now() + 86_400_000),
+        },
+      ]);
+    const list = buildTools(me, turn, []).find((t) => t.name === "list_tasks");
+    const out = String(await list?.run({ userId: other } as never));
+    expect(out).toContain("mine HW");
+    expect(out).not.toContain("theirs HW");
+  });
+
+  it("a second turn while one is in flight is refused, not interleaved", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "test");
+    vi.resetModules();
+    try {
+      const { runChat } = await import("./chat");
+      // Another tab holds the lock; runChat must return before any API call or history read.
+      await db()
+        .insert(schema.appState)
+        .values({ key: `ai-turn:${me}`, value: "1" });
+      expect(await runChat(me, "hi")).toEqual({ status: "busy" });
+    } finally {
+      await db()
+        .delete(schema.appState)
+        .where(eq(schema.appState.key, `ai-turn:${me}`));
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 
   it("over the cap: overCap is true and the briefing skips before any API call", async () => {

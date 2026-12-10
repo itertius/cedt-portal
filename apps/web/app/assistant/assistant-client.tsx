@@ -16,6 +16,7 @@ export interface Card {
 
 const LIMIT = "Monthly AI limit reached. It resets on the 1st.";
 const FAILED = "Couldn't reach the assistant. Try again.";
+const BUSY = "The assistant is still answering in another tab. Try again in a moment.";
 
 export function Chat({
   turns,
@@ -50,7 +51,7 @@ export function Chat({
         else if (r.status === "limit") {
           setLimited(true);
           setError(LIMIT);
-        } else setError(FAILED);
+        } else setError(r.status === "busy" ? BUSY : FAILED);
       } catch {
         setError(FAILED);
       }
@@ -126,21 +127,27 @@ function ActionCard({ card }: { card: Card }) {
   const [status, setStatus] = useState(card.status);
   const [href, setHref] = useState(card.href);
   const [gone, setGone] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [pending, start] = useTransition();
   const label = card.kind === "event" ? "EVENT" : "TASK";
 
   const run = (confirm: boolean) =>
     start(async () => {
-      if (confirm) {
-        const r = await confirmActionAction(card.id);
-        if (r.ok) {
-          setStatus("done");
-          setHref(r.href);
-        } else setGone(true);
-      } else {
-        const r = await dismissActionAction(card.id);
-        if (r.ok) setStatus("dismissed");
-        else setGone(true);
+      setFailed(false);
+      try {
+        if (confirm) {
+          const r = await confirmActionAction(card.id);
+          if (r.ok) {
+            setStatus("done");
+            setHref(r.href);
+          } else setGone(true);
+        } else {
+          const r = await dismissActionAction(card.id);
+          if (r.ok) setStatus("dismissed");
+          else setGone(true);
+        }
+      } catch {
+        setFailed(true); // the action is still pending server-side, so the buttons stay
       }
     });
 
@@ -166,6 +173,11 @@ function ActionCard({ card }: { card: Card }) {
         <p className="small">Dismissed</p>
       ) : (
         <span className="inline">
+          {failed ? (
+            <span className="error" role="alert">
+              Couldn't save that. Try again.
+            </span>
+          ) : null}
           <button
             type="button"
             className="button small"

@@ -34,10 +34,10 @@ test.describe("Phase 3 · AI assistant", () => {
   const text = (t: string) => ({ content: [{ type: "text", text: t }] });
 
   async function send(page: Page, message: string) {
-    await page.getByLabel("Message").fill(message);
+    await page.getByRole("textbox", { name: "Message" }).fill(message);
     await page.getByRole("button", { name: "Send" }).click();
     // The composer is cleared only when the turn succeeded.
-    await expect(page.getByLabel("Message")).toHaveValue("");
+    await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("");
   }
 
   test("chat uses tools on real hub data, only the student's own", async ({ page, request }) => {
@@ -45,6 +45,15 @@ test.describe("Phase 3 · AI assistant", () => {
       `insert into task (user_id, source, source_id, title, due_at)
        values ($1, 'hub', gen_random_uuid()::text, 'PW HW3 essay', now() + interval '2 days')`,
       [userId],
+    );
+    // Another student's task, due in the same window, must never reach the model.
+    await dbQuery(
+      `insert into "user" (id, name, email) values ('pw-ai-other', 'PW Other', 'pw-ai-other@mcv.invalid')
+       on conflict (id) do nothing`,
+    );
+    await dbQuery(
+      `insert into task (user_id, source, source_id, title, due_at)
+       values ('pw-ai-other', 'hub', gen_random_uuid()::text, 'PW other-user task', now() + interval '2 days')`,
     );
     // The model tries to inject another user's id; tools take userId from the session only.
     await scriptClaude(request, [
@@ -58,7 +67,9 @@ test.describe("Phase 3 · AI assistant", () => {
     await expect(conv.getByRole("listitem").last()).toContainText("PW HW3 essay is due in 2 days.");
     const reqs = await claudeRequests(request);
     expect(reqs).toHaveLength(2);
-    expect(toolResults(reqs[1] as { messages: { content: unknown }[] })).toContain("PW HW3 essay");
+    const seen = toolResults(reqs[1] as { messages: { content: unknown }[] });
+    expect(seen).toContain("PW HW3 essay");
+    expect(seen).not.toContain("PW other-user task");
     // Settings the backend must always send.
     expect(reqs[0]).toMatchObject({
       model: "claude-opus-5-5",
@@ -100,9 +111,9 @@ test.describe("Phase 3 · AI assistant", () => {
     await page.goto("/");
     await page.getByRole("link", { name: "Plan my week" }).click();
     await expect(page).toHaveURL(/\/assistant\?q=Plan/);
-    await expect(page.getByLabel("Message")).toHaveValue("Plan my week");
+    await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("Plan my week");
     await page.getByRole("button", { name: "Send" }).click();
-    await expect(page.getByLabel("Message")).toHaveValue("");
+    await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("");
 
     const study = page.getByRole("region", { name: "Proposed event: PW HW3 study" });
     await expect(study).toContainText("19:00–21:00");
@@ -167,6 +178,31 @@ test.describe("Phase 3 · AI assistant", () => {
     expect(req?.messages).toHaveLength(1);
   });
 
+  test("a turn cut short still answers in words and leaves a valid history", async ({
+    page,
+    request,
+  }) => {
+    // 8 tool calls in a row hit max_iterations; the mock 400s if the stored history is broken.
+    await scriptClaude(
+      request,
+      Array.from({ length: 8 }, (_, i) => toolUse(`tu_loop_${i}`, "list_tasks")),
+    );
+    await page.goto("/assistant");
+    await send(page, "keep checking my tasks");
+    const last = page.getByRole("list", { name: "Conversation" }).getByRole("listitem").last();
+    await expect(last).toContainText("I stopped after several steps");
+    expect(await claudeRequests(request)).toHaveLength(8);
+
+    await scriptClaude(request, [{ content: [], stop_reason: "refusal" }]);
+    await send(page, "something it refuses");
+    await expect(last).toContainText("Sorry, I can't help with that one.");
+
+    // Both stored turns are sent back: the mock accepts the history and the turn succeeds.
+    await scriptClaude(request, [text("PW after refusal.")]);
+    await send(page, "and now?");
+    await expect(last).toContainText("PW after refusal.");
+  });
+
   test("over the monthly cap: limit message and no API call", async ({ page, request }) => {
     await dbQuery(
       `insert into ai_usage (user_id, kind, model, cost_micros) values ($1, 'chat', 'claude-opus-5-5', $2)`,
@@ -175,7 +211,7 @@ test.describe("Phase 3 · AI assistant", () => {
     try {
       await scriptClaude(request, []);
       await page.goto("/assistant");
-      await expect(page.getByRole("alert")).toContainText("limit reached");
+      await expect(page.getByRole("alert").filter({ hasText: "limit reached" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Send" })).toBeDisabled();
       // The cron skips the briefing for an over-cap user too.
       await runCron(request);
