@@ -111,6 +111,12 @@ describe("Talent Journey", () => {
       ]),
     ).toEqual({ points: 12, review: 2, draft: 1 });
     expect(summarizeTalentRequests([])).toEqual({ points: 0, review: 0, draft: 0 });
+    expect(
+      summarizeTalentRequests([
+        { step: 4, score: 1.1 },
+        { step: 4, score: 2.2 },
+      ]).points,
+    ).toBe(3.3);
   });
 
   it("reads recruiting clubs, skipping hostile entries and non-http links", () => {

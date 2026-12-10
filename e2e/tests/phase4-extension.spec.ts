@@ -13,6 +13,9 @@ declare const chrome: {
 // one click and keeps the Intern Portal session synced with no copy-pasting.
 const EXTENSION = fileURLToPath(new URL("../../apps/extension", import.meta.url));
 
+// Better Auth allows 3 sign-ins per IP per 10 s; each test logs in, so each gets its own IP.
+let contexts = 0;
+
 const test = base.extend<{ context: BrowserContext; extensionId: string }>({
   // biome-ignore lint/correctness/noEmptyPattern: Playwright fixture signature
   context: async ({}, use) => {
@@ -20,7 +23,7 @@ const test = base.extend<{ context: BrowserContext; extensionId: string }>({
       channel: "chromium", // new headless mode supports extensions
       baseURL: E2E.baseURL,
       timezoneId: "Asia/Bangkok",
-      extraHTTPHeaders: { "x-forwarded-for": "203.0.113.41" },
+      extraHTTPHeaders: { "x-forwarded-for": `203.0.113.${141 + (contexts++ % 50)}` },
       args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
     });
     await use(context);
@@ -369,6 +372,22 @@ test("Phase 4 · Talent: draft task, score card, status alert, logged out, recru
       expect(body).not.toContain(banned);
   }
 
+  // The badge refreshes after an ingest: it shows the hub's open tasks, the draft included.
+  const token = String(
+    await (await sw()).evaluate(async () => (await chrome.storage.local.get("token")).token),
+  );
+  const pending = async () =>
+    (
+      (await (
+        await request.get("/api/extension/status", {
+          headers: { authorization: `Bearer ${token}` },
+        })
+      ).json()) as { pendingTasks: number }
+    ).pendingTasks;
+  const badge = async () => (await sw()).evaluate(() => chrome.action.getBadgeText({}));
+  const withDraft = await pending();
+  await expect.poll(badge).toBe(String(withDraft));
+
   // Exactly one task, for the draft, linking to the score-requests page.
   await hub.goto("/");
   const talentTasks = hub.locator("li.task").filter({ hasText: "Submit score request" });
@@ -395,6 +414,7 @@ test("Phase 4 · Talent: draft task, score card, status alert, logged out, recru
   await unthrottle();
   await talentTab.reload();
   await expect.poll(requestsInDb, { timeout: 20_000 }).toContain("102:2");
+  await expect.poll(badge).toBe(String(withDraft - 1 || ""));
   await hub.goto("/");
   await expect(talentTasks).toHaveCount(0);
   const updates = hub.getByRole("region", { name: "Talent updates" });

@@ -158,7 +158,8 @@ export function summarizeTalentRequests(rows: { step: number; score: number | nu
     else if (s === "Under review") review++;
     else if (s === "Draft") draft++;
   }
-  return { points, review, draft };
+  // Scores can be fractional hours; 1.1 + 2.2 must not print as 3.3000000000000003.
+  return { points: Math.round(points * 100) / 100, review, draft };
 }
 
 /** The public bootstrap: upcoming activities and recruiting clubs. */
