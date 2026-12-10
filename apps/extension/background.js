@@ -24,7 +24,9 @@ const PLATFORMS = {
   nisitez: {
     name: "Nisitez",
     origin: "https://nisitez.siamcodex.com",
-    paths: ["/portal/inbox*", "/portal/links*"],
+    // Never /portal itself (grades). /login only tells the hub the student is logged out.
+    paths: ["/portal/inbox*", "/portal/links*", "/login*"],
+    js: ["collectors/nisitez.js"],
     open: "/portal/inbox",
   },
 };

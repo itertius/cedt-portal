@@ -9,6 +9,7 @@ const graderPort = Number(process.env.E2E_GRADER_PORT ?? 4340);
 const internPort = Number(process.env.E2E_INTERN_PORT ?? 4350);
 const cedtIdpPort = Number(process.env.E2E_CEDT_IDP_PORT ?? 4360);
 const anthropicPort = Number(process.env.E2E_ANTHROPIC_PORT ?? 4370);
+const nisitezPort = Number(process.env.E2E_NISITEZ_PORT ?? 4380);
 const databaseURL = process.env.DATABASE_URL ?? "postgres://cedt@localhost:5433/cedt_hub";
 
 export const E2E = {
@@ -20,6 +21,7 @@ export const E2E = {
   internPort,
   cedtIdpPort,
   anthropicPort,
+  nisitezPort,
   baseURL: `http://localhost:${appPort}`,
   mcvURL: `http://localhost:${mcvPort}`,
   googleURL: `http://localhost:${googlePort}`,
@@ -28,6 +30,7 @@ export const E2E = {
   internURL: `http://localhost:${internPort}`,
   cedtIdpURL: `http://localhost:${cedtIdpPort}`,
   anthropicURL: `http://localhost:${anthropicPort}`,
+  nisitezURL: `http://localhost:${nisitezPort}`,
   /** Monthly AI cap per user; the cap test seeds usage above it. */
   aiCapUsd: 5,
   databaseURL,

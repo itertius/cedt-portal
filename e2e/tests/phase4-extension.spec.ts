@@ -1,9 +1,17 @@
 import { fileURLToPath } from "node:url";
 import { type BrowserContext, test as base, chromium, expect } from "@playwright/test";
 import { E2E } from "../support/env";
-import { dbQuery, loginWithMcv, runCron } from "../support/helpers";
+import {
+  claudeRequests,
+  dbQuery,
+  loginWithMcv,
+  runCron,
+  scriptClaude,
+  toolResults,
+} from "../support/helpers";
 
 // The extension APIs the tests call inside the service worker.
+declare const self: { fetch: typeof fetch; __ingestBodies?: string[] };
 declare const chrome: {
   action: { getBadgeText(details: object): Promise<string> };
   storage: { local: { get(key: string): Promise<Record<string, unknown>> } };
@@ -290,6 +298,206 @@ test("Phase 4 · Grader in-progress tasks, ingest API errors, popup platforms an
   await dbQuery(`delete from connector_credential where source = 'grader'`);
   await dbQuery(`delete from grader_problem`);
   await dbQuery(`delete from task where source = 'grader'`);
+});
+
+test("Phase 4 · Nisitez forms and links, privacy, logged out, and the AI tools", async ({
+  context,
+  extensionId,
+  request,
+}) => {
+  // The mock inbox: one unanswered form and one answered (ตอบแล้ว), each with a regcode beside it.
+  const OPEN = { uuid: "0f6c2a1e-5b7d-4c1a-9e3f-00000000a001", title: "แบบสำรวจความพร้อมฝึกงาน" };
+  const ANSWERED = { uuid: "0f6c2a1e-5b7d-4c1a-9e3f-00000000a002", title: "ยืนยันข้อมูลติดต่อ" };
+  const REGCODE = "RC-6900000000";
+  expect((await request.post(`${E2E.nisitezURL}/__test/reset`)).ok()).toBe(true);
+  await dbQuery(`delete from extension_token`);
+  await dbQuery(`delete from sync_state where source in ('talent', 'nisitez')`);
+  await dbQuery(`delete from nisitez_form`);
+  await dbQuery(`delete from task where source = 'nisitez'`);
+  await dbQuery(
+    `delete from app_state where key like 'nisitez.links:%' or key like 'seen:nisitez:%'`,
+  );
+
+  const hub = await context.newPage();
+  await loginWithMcv(hub);
+  const [me] = await dbQuery<{ id: string }>(
+    `select u.id from "user" u join account a on a.user_id = u.id
+     where a.provider_id = 'mcv' order by u.created_at limit 1`,
+  );
+  const userId = me?.id as string;
+
+  const pop = await popup(context, extensionId);
+  await pop.locator("summary").click();
+  await pop.getByLabel("Nisitez address").fill(E2E.nisitezURL);
+  await pop.locator("#save-portal").click();
+  await expect(pop.locator("#advanced-error")).toHaveText("");
+  await pair(context, extensionId);
+
+  // Record every body the worker sends to the hub (it is the only sender).
+  const sw = async () =>
+    context.serviceWorkers().at(-1) ?? (await context.waitForEvent("serviceworker"));
+  await (await sw()).evaluate(() => {
+    const real = self.fetch;
+    self.__ingestBodies = [];
+    self.fetch = (input, init) => {
+      if (String(input).includes("/api/ingest/")) self.__ingestBodies?.push(String(init?.body));
+      return real(input, init);
+    };
+  });
+  const token = String(
+    await (await sw()).evaluate(async () => (await chrome.storage.local.get("token")).token),
+  );
+  const status = async () =>
+    (
+      await (
+        await request.get("/api/extension/status", {
+          headers: { authorization: `Bearer ${token}` },
+        })
+      ).json()
+    ).connectors.nisitez as { items: number; loggedOut: boolean };
+  const forms = () =>
+    dbQuery<{ source_id: string; due_at: Date | null; url: string; completed_at: Date | null }>(
+      `select source_id, due_at, url, completed_at from task
+       where source = 'nisitez' and user_id = $1 order by source_id`,
+      [userId],
+    );
+  // The hub accepts one ingest per minute per platform; tests skip the wait.
+  const rewindThrottle = () =>
+    dbQuery(
+      `update sync_state set started_at = now() - interval '2 minutes' where source = 'nisitez'`,
+    );
+  const visit = async (path: string) => {
+    const page = await context.newPage();
+    await page.goto(`${E2E.nisitezURL}${path}`);
+    return page;
+  };
+
+  // T1: visiting the inbox turns forms into tasks (no due date, link to the form).
+  await context.addCookies([{ name: "nisitez_session", value: "good", url: E2E.nisitezURL }]);
+  const inbox = await visit("/portal/inbox");
+  await expect.poll(async () => (await forms()).length, { timeout: 20_000 }).toBe(2);
+  const [open, answered] = await forms();
+  expect(open).toMatchObject({ source_id: OPEN.uuid, due_at: null, completed_at: null });
+  expect(open?.url).toMatch(new RegExp(`/portal/inbox/${OPEN.uuid}$`));
+  expect(answered?.source_id).toBe(ANSWERED.uuid);
+  expect(answered?.completed_at).not.toBeNull();
+  // A Thai Buddhist-era date is stored as a plain date.
+  const [sent] = await dbQuery<{ d: string }>(
+    `select sent_on::text as d from nisitez_form where user_id = $1 and uuid = $2`,
+    [userId, OPEN.uuid],
+  );
+  expect(sent?.d).toBe("2026-11-04");
+
+  await hub.goto("/");
+  const banner = hub.getByRole("region", { name: "New Nisitez forms" });
+  await expect(banner).toContainText(OPEN.title);
+  await expect(banner).not.toContainText(ANSWERED.title);
+  const noDeadline = hub
+    .locator("section")
+    .filter({ has: hub.getByRole("heading", { name: /^No deadline/ }) });
+  await expect(
+    noDeadline.getByRole("checkbox", { name: `Mark "${OPEN.title}" as done` }),
+  ).not.toBeChecked();
+
+  // T2: the program's http(s) links are in the launcher; javascript: never is, nor duplicates.
+  const apps = hub.locator("section").filter({ has: hub.getByRole("heading", { name: "Apps" }) });
+  await expect(apps.getByRole("link", { name: /Reg Chula/ })).toHaveAttribute(
+    "href",
+    "https://www.reg.chula.ac.th/",
+  );
+  await expect(apps).not.toContainText("Bad Link");
+  await expect(apps.getByRole("link", { name: /MyCourseVille/ })).toHaveCount(1);
+
+  // The banner stays until the student marks it seen.
+  await hub.reload();
+  await expect(banner).toBeVisible();
+  await banner.getByRole("button", { name: "Mark Nisitez forms as seen" }).click();
+  await expect(banner).toHaveCount(0);
+
+  // T7 row: the popup counts the forms.
+  const pop2 = await popup(context, extensionId);
+  const row = pop2
+    .getByRole("list", { name: "Platforms" })
+    .getByRole("listitem")
+    .filter({ hasText: "Nisitez" });
+  await expect(row).toContainText("2 items");
+  await expect(row.getByRole("button", { name: "Open Nisitez" })).toBeVisible();
+
+  // T1: once the form is answered, the next visit marks the task done (kept, not deleted).
+  expect((await request.post(`${E2E.nisitezURL}/__test/answer/${OPEN.uuid}`)).ok()).toBe(true);
+  await rewindThrottle();
+  await inbox.reload();
+  await expect
+    .poll(async () => (await forms()).find((f) => f.source_id === OPEN.uuid)?.completed_at, {
+      timeout: 20_000,
+    })
+    .not.toBeNull();
+  expect(await forms()).toHaveLength(2);
+
+  // Privacy: no regcode in what was sent or stored, and the grades page was never requested.
+  const bodies = await (await sw()).evaluate(() => self.__ingestBodies ?? []);
+  expect(bodies.length).toBeGreaterThan(0);
+  for (const b of bodies) {
+    expect(b).not.toContain(REGCODE);
+    expect(b).not.toMatch(/cookie|nisitez_session|cedtx_/i);
+  }
+  const [leak] = await dbQuery<{ n: number }>(
+    `select (select count(*) from nisitez_form f where f::text like $1)
+          + (select count(*) from task t where t::text like $1)
+          + (select count(*) from app_state s where s::text like $1) as n`,
+    [`%${REGCODE}%`],
+  );
+  expect(Number(leak?.n)).toBe(0);
+  const hits = (await (await request.get(`${E2E.nisitezURL}/__test/hits`)).json()) as Record<
+    string,
+    number
+  >;
+  expect(hits["/portal"] ?? 0).toBe(0);
+
+  // Logged out (session no longer valid): reported as logged out, every row kept.
+  await context.addCookies([{ name: "nisitez_session", value: "expired", url: E2E.nisitezURL }]);
+  await rewindThrottle();
+  const out = await visit("/portal/inbox");
+  await expect(out).toHaveURL(/\/login$/);
+  await expect.poll(async () => (await status()).loggedOut, { timeout: 20_000 }).toBe(true);
+  expect(await forms()).toHaveLength(2);
+  expect((await status()).items).toBe(2);
+  const pop3 = await popup(context, extensionId);
+  await expect(
+    pop3
+      .getByRole("list", { name: "Platforms" })
+      .getByRole("listitem")
+      .filter({ hasText: "Nisitez" }),
+  ).toContainText("Log in to Nisitez to sync.");
+
+  // T9: the assistant's read-only tools see only this student's data, whatever the model sends.
+  await dbQuery(
+    `insert into "user" (id, name, email) values ('pw-nz-other', 'PW Other', 'pw-nz-other@mcv.invalid')
+     on conflict (id) do nothing`,
+  );
+  await dbQuery(
+    `insert into nisitez_form (user_id, uuid, title, type) values ('pw-nz-other', 'other-1', 'PW other-user form', 'x')
+     on conflict do nothing`,
+  );
+  await scriptClaude(request, [
+    {
+      content: [
+        { type: "tool_use", id: "tu_n", name: "nisitez_forms", input: { userId: "pw-nz-other" } },
+        { type: "tool_use", id: "tu_t", name: "talent_summary", input: { userId: "pw-nz-other" } },
+      ],
+    },
+    { content: [{ type: "text", text: "You have no open Nisitez forms." }] },
+  ]);
+  await hub.goto("/assistant");
+  await hub.getByRole("textbox", { name: "Message" }).fill("Any Nisitez forms? Talent points?");
+  await hub.getByRole("button", { name: "Send" }).click();
+  await expect(hub.getByRole("textbox", { name: "Message" })).toHaveValue("");
+  const reqs = await claudeRequests(request);
+  const results = toolResults(reqs.at(-1) as { messages: { content: unknown }[] });
+  expect(results).toContain(OPEN.title);
+  expect(results).not.toContain("PW other-user form");
+  expect(results).not.toContain(REGCODE);
+  await dbQuery(`delete from "user" where id = 'pw-nz-other'`);
 });
 
 test("the pairing page refuses to run without a state from the extension", async ({ context }) => {
