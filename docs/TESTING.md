@@ -11,14 +11,15 @@ request to `dev` or `master`, and a PR cannot merge unless they pass.
 
 External services are never called in tests. The app talks to local mocks instead:
 
-| Mock           | File                                 | Replaces                                                                                                               |
-| -------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| MyCourseVille  | `apps/web/scripts/mock-mcv.mjs`      | OAuth, profile, courses, assignments                                                                                   |
-| Google         | `apps/web/scripts/mock-google.mjs`   | OAuth (with PKCE), userinfo, Calendar v3, plus `__test` hooks to simulate edits made in Google                         |
-| Talent Journey | `apps/web/scripts/mock-talent.mjs`   | public `/api/v2/home/bootstrap` feed, plus a `__test` hook to replace it                                               |
-| CEDT Grader    | `apps/web/scripts/mock-grader.mjs`   | cafe-grader `/api/v1` (JWT login, problems), failed-login throttling, `__test` hooks to expire tokens and count logins |
-| Intern Portal  | `apps/web/scripts/mock-intern.mjs`   | sessions with deadlines, paged openings, cookie check, `__test` hooks to expire/restore the session                    |
-| CEDT IDP       | `apps/web/scripts/mock-cedt-idp.mjs` | OAuth authorize/token/profile at the IdP paths, `__test` hook to choose which student logs in                          |
+| Mock           | File                                  | Replaces                                                                                                                          |
+| -------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| MyCourseVille  | `apps/web/scripts/mock-mcv.mjs`       | OAuth, profile, courses, assignments                                                                                              |
+| Google         | `apps/web/scripts/mock-google.mjs`    | OAuth (with PKCE), userinfo, Calendar v3, plus `__test` hooks to simulate edits made in Google                                    |
+| Talent Journey | `apps/web/scripts/mock-talent.mjs`    | public `/api/v2/home/bootstrap` feed, plus a `__test` hook to replace it                                                          |
+| CEDT Grader    | `apps/web/scripts/mock-grader.mjs`    | cafe-grader `/api/v1` (JWT login, problems), failed-login throttling, `__test` hooks to expire tokens and count logins            |
+| Intern Portal  | `apps/web/scripts/mock-intern.mjs`    | sessions with deadlines, paged openings, cookie check, `__test` hooks to expire/restore the session                               |
+| CEDT IDP       | `apps/web/scripts/mock-cedt-idp.mjs`  | OAuth authorize/token/profile at the IdP paths, `__test` hook to choose which student logs in                                     |
+| Anthropic      | `apps/web/scripts/mock-anthropic.mjs` | `POST /v1/messages` with scripted replies (`PUT /__test/script`), request log (`GET`/`DELETE /__test/requests`); port 4370 in e2e |
 
 ## Phase gate (Definition of Done)
 
