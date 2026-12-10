@@ -132,12 +132,8 @@
           "name": "account_user_id_user_id_fk",
           "tableFrom": "account",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -234,12 +230,8 @@
           "name": "ai_action_user_id_user_id_fk",
           "tableFrom": "ai_action",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -316,12 +308,8 @@
           "name": "ai_message_user_id_user_id_fk",
           "tableFrom": "ai_message",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -432,12 +420,8 @@
           "name": "ai_usage_user_id_user_id_fk",
           "tableFrom": "ai_usage",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -543,12 +527,8 @@
           "name": "connector_credential_user_id_user_id_fk",
           "tableFrom": "connector_credential",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -556,10 +536,7 @@
       "compositePrimaryKeys": {
         "connector_credential_user_id_source_pk": {
           "name": "connector_credential_user_id_source_pk",
-          "columns": [
-            "user_id",
-            "source"
-          ]
+          "columns": ["user_id", "source"]
         }
       },
       "uniqueConstraints": {},
@@ -682,12 +659,8 @@
           "name": "course_user_id_user_id_fk",
           "tableFrom": "course",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -865,12 +838,8 @@
           "name": "event_user_id_user_id_fk",
           "tableFrom": "event",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -878,12 +847,8 @@
           "name": "event_course_id_course_id_fk",
           "tableFrom": "event",
           "tableTo": "course",
-          "columnsFrom": [
-            "course_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["course_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -966,12 +931,8 @@
           "name": "extension_token_user_id_user_id_fk",
           "tableFrom": "extension_token",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -981,9 +942,7 @@
         "extension_token_token_hash_unique": {
           "name": "extension_token_token_hash_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "token_hash"
-          ]
+          "columns": ["token_hash"]
         }
       },
       "policies": {},
@@ -1071,12 +1030,8 @@
           "name": "grader_problem_user_id_user_id_fk",
           "tableFrom": "grader_problem",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1084,10 +1039,7 @@
       "compositePrimaryKeys": {
         "grader_problem_user_id_problem_id_pk": {
           "name": "grader_problem_user_id_problem_id_pk",
-          "columns": [
-            "user_id",
-            "problem_id"
-          ]
+          "columns": ["user_id", "problem_id"]
         }
       },
       "uniqueConstraints": {},
@@ -1241,12 +1193,8 @@
           "name": "internship_user_id_user_id_fk",
           "tableFrom": "internship",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1254,10 +1202,7 @@
       "compositePrimaryKeys": {
         "internship_user_id_opening_id_pk": {
           "name": "internship_user_id_opening_id_pk",
-          "columns": [
-            "user_id",
-            "opening_id"
-          ]
+          "columns": ["user_id", "opening_id"]
         }
       },
       "uniqueConstraints": {},
@@ -1390,12 +1335,8 @@
           "name": "note_user_id_user_id_fk",
           "tableFrom": "note",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1403,12 +1344,8 @@
           "name": "note_course_id_course_id_fk",
           "tableFrom": "note",
           "tableTo": "course",
-          "columnsFrom": [
-            "course_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["course_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -1416,12 +1353,8 @@
           "name": "note_event_id_event_id_fk",
           "tableFrom": "note",
           "tableTo": "event",
-          "columnsFrom": [
-            "event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1509,12 +1442,8 @@
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1524,9 +1453,7 @@
         "session_token_unique": {
           "name": "session_token_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "token"
-          ]
+          "columns": ["token"]
         }
       },
       "policies": {},
@@ -1597,12 +1524,8 @@
           "name": "sync_state_user_id_user_id_fk",
           "tableFrom": "sync_state",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1610,10 +1533,7 @@
       "compositePrimaryKeys": {
         "sync_state_user_id_source_pk": {
           "name": "sync_state_user_id_source_pk",
-          "columns": [
-            "user_id",
-            "source"
-          ]
+          "columns": ["user_id", "source"]
         }
       },
       "uniqueConstraints": {},
@@ -1848,12 +1768,8 @@
           "name": "task_user_id_user_id_fk",
           "tableFrom": "task",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1861,12 +1777,8 @@
           "name": "task_course_id_course_id_fk",
           "tableFrom": "task",
           "tableTo": "course",
-          "columnsFrom": [
-            "course_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["course_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1934,9 +1846,7 @@
         "user_email_unique": {
           "name": "user_email_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "email"
-          ]
+          "columns": ["email"]
         }
       },
       "policies": {},
@@ -2015,58 +1925,32 @@
     "public.ai_action_kind": {
       "name": "ai_action_kind",
       "schema": "public",
-      "values": [
-        "event",
-        "task"
-      ]
+      "values": ["event", "task"]
     },
     "public.ai_action_status": {
       "name": "ai_action_status",
       "schema": "public",
-      "values": [
-        "pending",
-        "done",
-        "dismissed"
-      ]
+      "values": ["pending", "done", "dismissed"]
     },
     "public.ai_role": {
       "name": "ai_role",
       "schema": "public",
-      "values": [
-        "user",
-        "assistant"
-      ]
+      "values": ["user", "assistant"]
     },
     "public.ai_usage_kind": {
       "name": "ai_usage_kind",
       "schema": "public",
-      "values": [
-        "chat",
-        "briefing"
-      ]
+      "values": ["chat", "briefing"]
     },
     "public.source": {
       "name": "source",
       "schema": "public",
-      "values": [
-        "mcv",
-        "hub",
-        "grader",
-        "talent",
-        "intern",
-        "nisitez",
-        "ices",
-        "gcal"
-      ]
+      "values": ["mcv", "hub", "grader", "talent", "intern", "nisitez", "ices", "gcal"]
     },
     "public.sync_status": {
       "name": "sync_status",
       "schema": "public",
-      "values": [
-        "idle",
-        "running",
-        "error"
-      ]
+      "values": ["idle", "running", "error"]
     }
   },
   "schemas": {},
