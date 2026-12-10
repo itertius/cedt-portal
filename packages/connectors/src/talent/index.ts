@@ -8,6 +8,8 @@ export function talentBaseUrl() {
 
 /** Activities always link to the real site. */
 export const TALENT_HOME = "https://talent.cedt.community/";
+/** Where a student submits and tracks score requests. */
+export const TALENT_REQUESTS_URL = `${TALENT_HOME}score-requests`;
 
 type Scalar = string | number | null | undefined;
 
@@ -26,7 +28,7 @@ export interface TalentActivityRaw {
 
 export interface TalentBootstrap {
   success?: boolean;
-  data?: { activities?: TalentActivityRaw[] };
+  data?: { activities?: TalentActivityRaw[]; recruitingClubs?: unknown };
 }
 
 export interface NormalizedTalentActivity {
@@ -96,7 +98,72 @@ export function normalizeTalentActivities(body: TalentBootstrap): NormalizedTale
   return out;
 }
 
-export async function fetchTalentActivities(fetchImpl: typeof fetch = fetch) {
+export interface TalentClub {
+  name: string;
+  url: string | null;
+  description: string | null;
+}
+
+const httpUrl = (v: Scalar) => {
+  const s = str(v);
+  if (!s) return null;
+  try {
+    const u = new URL(s, TALENT_HOME);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.toString() : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Clubs recruiting now, from the public bootstrap. Unknown or hostile entries are skipped.
+ * shortcut: the field names are guessed (name/clubName, url/link); confirm against the live feed.
+ */
+export function normalizeTalentClubs(body: TalentBootstrap): TalentClub[] {
+  const raw = body.data?.recruitingClubs;
+  if (!Array.isArray(raw)) return [];
+  const out: TalentClub[] = [];
+  for (const c of raw.slice(0, 50)) {
+    if (typeof c !== "object" || c === null) continue;
+    const r = c as Record<string, Scalar>;
+    const name = str(r.name) ?? str(r.clubName);
+    if (!name) continue;
+    out.push({
+      name: name.slice(0, 200),
+      url: httpUrl(r.url) ?? httpUrl(r.link),
+      description: str(r.description)?.slice(0, 300) ?? null,
+    });
+  }
+  return out;
+}
+
+/** Score-request steps, confirmed from Talent's page bundle: 0 cancelled, 1 draft, 2-3 review, 4 done. */
+export type TalentStatus = "Cancelled" | "Draft" | "Under review" | "Done";
+
+export function talentStatusLabel(step: number): TalentStatus {
+  if (step === 1) return "Draft";
+  if (step === 2 || step === 3) return "Under review";
+  if (step === 4) return "Done";
+  return "Cancelled";
+}
+
+/** This term's points (done requests only) and what is pending. Cancelled ones count nowhere. */
+export function summarizeTalentRequests(rows: { step: number; score: number | null }[]) {
+  let points = 0;
+  let review = 0;
+  let draft = 0;
+  for (const r of rows) {
+    const s = talentStatusLabel(r.step);
+    if (s === "Done") points += r.score ?? 0;
+    else if (s === "Under review") review++;
+    else if (s === "Draft") draft++;
+  }
+  // Scores can be fractional hours; 1.1 + 2.2 must not print as 3.3000000000000003.
+  return { points: Math.round(points * 100) / 100, review, draft };
+}
+
+/** The public bootstrap: upcoming activities and recruiting clubs. */
+export async function fetchTalentBootstrap(fetchImpl: typeof fetch = fetch) {
   const res = await fetchImpl(`${talentBaseUrl()}/api/v2/home/bootstrap`, {
     headers: {
       Accept: "application/json",
@@ -106,5 +173,6 @@ export async function fetchTalentActivities(fetchImpl: typeof fetch = fetch) {
     signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) throw new Error(`Talent Journey ${res.status}`);
-  return normalizeTalentActivities((await res.json()) as TalentBootstrap);
+  const body = (await res.json()) as TalentBootstrap;
+  return { activities: normalizeTalentActivities(body), clubs: normalizeTalentClubs(body) };
 }

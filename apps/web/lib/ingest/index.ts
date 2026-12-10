@@ -3,6 +3,7 @@ import type { schema } from "@cedt-hub/db";
 import { z } from "zod";
 import { verifyExtensionToken } from "../extension/tokens";
 import { acquireIngestSlot, getSyncState, LOGGED_OUT, releaseLock } from "../sync/lock";
+import { countTalentRequests, saveTalentRequests, talentData } from "./talent";
 
 export { LOGGED_OUT };
 
@@ -32,7 +33,12 @@ export const defineIngester = <T>(i: Ingester<T>) => i as Ingester;
  * covering all of them, or the second page within 60 s gets 429 and is dropped.
  */
 export const INGESTERS: Record<string, Ingester> = {
-  talent: defineIngester({ source: "talent" }),
+  talent: defineIngester({
+    source: "talent",
+    data: talentData,
+    save: (userId, d) => saveTalentRequests(userId, d),
+    count: countTalentRequests,
+  }),
   nisitez: defineIngester({ source: "nisitez" }),
 };
 
