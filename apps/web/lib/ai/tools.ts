@@ -4,6 +4,7 @@ import { z } from "zod";
 import { listCalendar } from "../calendar/events";
 import { addDays, dateKeyOf, isDateKey, startOfDay, timeOf, todayKey } from "../calendar/time";
 import { getDashboard } from "../dashboard";
+import { INGESTERS } from "../ingest";
 import { getNote, listNotes } from "../notes/notes";
 import {
   eventProposalSchema,
@@ -36,6 +37,12 @@ const json = (v: unknown) => JSON.stringify(v);
  * calendar or task list until the user confirms the card.
  */
 export function buildTools(userId: string, turnId: string, proposed: string[], now = new Date()) {
+  /** A platform's stored data for this user, from its ingest registry entry (lib/ingest). */
+  const platformSummary = async (id: string, none: string) => {
+    const data = await INGESTERS[id]?.summary?.(userId);
+    return data == null || (Array.isArray(data) && data.length === 0) ? none : json(data);
+  };
+
   return [
     betaZodTool({
       name: "list_tasks",
@@ -118,6 +125,20 @@ export function buildTools(userId: string, turnId: string, proposed: string[], n
             })),
         );
       },
+    }),
+    betaZodTool({
+      name: "talent_summary",
+      description:
+        "The student's Talent Journey score requests synced by the browser extension: this term's points (done requests only), and how many are under review or in draft.",
+      inputSchema: z.object({}),
+      run: async () => platformSummary("talent", "No Talent Journey data yet."),
+    }),
+    betaZodTool({
+      name: "nisitez_forms",
+      description:
+        "Forms and requests staff sent the student on Nisitez (newest first): title, type, sent date (YYYY-MM-DD) and whether it is answered. Unanswered ones are also tasks.",
+      inputSchema: z.object({}),
+      run: async () => platformSummary("nisitez", "No Nisitez forms yet."),
     }),
     betaZodTool({
       name: "create_event",

@@ -6,7 +6,7 @@ brings your Talent Journey score requests and Nisitez forms into the hub while y
 - It reads cookies of `cedtintern.cp.eng.chula.ac.th` only, and only the background worker talks
   to CEDT Hub (see `host_permissions` in `manifest.json`).
 - Platform collectors (`collectors/*.js`, listed in `PLATFORMS` in `background.js`) run only on
-  exact pages (Talent `/score-requests`, Nisitez `/portal/inbox` and `/portal/links`), read what
+  exact pages (Talent `/score-requests`, Nisitez `/portal/inbox` and `/portal/links`, plus its `/login` to report a logged-out visit), read what
   the page already shows, and hand normalized rows to the worker. Platform logins, cookies and
   tokens never leave the page, and the Nisitez portal home (grades) is never read.
 - Until the platform owners agree, Talent Journey and Nisitez are read only after you tick

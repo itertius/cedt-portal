@@ -11,6 +11,12 @@ import { MarkSeen, SyncButton, TaskCheckbox } from "./dashboard-client";
 type Data = Awaited<ReturnType<typeof getDashboard>>;
 type Task = Data["upcoming"][number];
 
+const platformHosts = new Set(PLATFORMS.map((p) => new URL(p.url).hostname));
+
+/** Nisitez links not already in the launcher (stored links are http/https only). */
+const importedLinks = (links: Data["nisitez"]["links"]) =>
+  links.filter((l) => !platformHosts.has(new URL(l.url).hostname));
+
 function TaskRow({ t, now }: { t: Task; now: Date }) {
   const done = t.completedAt !== null;
   return (
@@ -62,6 +68,31 @@ function TaskList({
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+function NisitezBanner({ forms }: { forms: Data["nisitez"]["newForms"] }) {
+  if (forms.length === 0) return null;
+  return (
+    <section className="card alert" aria-labelledby="nisitez-new-h">
+      <h2 id="nisitez-new-h">
+        New Nisitez forms <span className="muted">{forms[0]?.total ?? forms.length}</span>
+      </h2>
+      <ul className="tasks">
+        {forms.map((f) => (
+          <li key={f.uuid} className="task activity">
+            <span className="tag">NISITEZ</span>
+            <span className="task-title">
+              <a href={f.url} target="_blank" rel="noreferrer">
+                {f.title}
+              </a>
+            </span>
+            {f.sentOn ? <span className="due">sent {formatDayKey(f.sentOn)}</span> : null}
+          </li>
+        ))}
+      </ul>
+      <MarkSeen source="nisitez" label="Nisitez forms" />
     </section>
   );
 }
@@ -197,6 +228,8 @@ export function Dashboard({
           <SyncButton />
         </p>
       </header>
+
+      <NisitezBanner forms={data.nisitez.newForms} />
 
       {ai ? <BriefingCard briefing={briefing} now={now} /> : null}
 
@@ -366,6 +399,15 @@ export function Dashboard({
               </a>
               <span className="muted"> · {p.description}</span>
               {p.integration === "sync" ? <span className="tag">synced</span> : null}
+            </li>
+          ))}
+          {importedLinks(data.nisitez.links).map((l) => (
+            <li key={l.url}>
+              <a href={l.url} target="_blank" rel="noreferrer">
+                <strong>{l.title}</strong> ↗
+              </a>
+              {l.description ? <span className="muted"> · {l.description}</span> : null}
+              <span className="tag">from Nisitez</span>
             </li>
           ))}
         </ul>

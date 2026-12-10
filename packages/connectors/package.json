@@ -10,6 +10,7 @@
     "./talent": "./src/talent/index.ts",
     "./grader": "./src/grader/index.ts",
     "./intern": "./src/intern/index.ts",
+    "./nisitez": "./src/nisitez/index.ts",
     "./cedt-idp": "./src/cedt-idp/index.ts",
     "./mcv-session": "./src/mcv-session/index.ts"
   },

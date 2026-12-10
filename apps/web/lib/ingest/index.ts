@@ -3,7 +3,8 @@ import type { schema } from "@cedt-hub/db";
 import { z } from "zod";
 import { verifyExtensionToken } from "../extension/tokens";
 import { acquireIngestSlot, getSyncState, LOGGED_OUT, releaseLock } from "../sync/lock";
-import { countTalentRequests, saveTalentRequests, talentData } from "./talent";
+import { countNisitez, listNisitezForms, nisitezData, saveNisitez } from "../sync/nisitez";
+import { countTalentRequests, saveTalentRequests, talentData, talentOverview } from "./talent";
 
 export { LOGGED_OUT };
 
@@ -22,6 +23,8 @@ export interface Ingester<T = unknown> {
   save?: (userId: string, data: T) => Promise<number>;
   /** How many items the user has from this platform (popup, logged-out reports). */
   count?: (userId: string) => Promise<number>;
+  /** The user's stored data for the assistant's read-only tool (talent_summary, nisitez_forms). */
+  summary?: (userId: string) => Promise<unknown>;
 }
 
 export const defineIngester = <T>(i: Ingester<T>) => i as Ingester;
@@ -38,8 +41,19 @@ export const INGESTERS: Record<string, Ingester> = {
     data: talentData,
     save: (userId, d) => saveTalentRequests(userId, d),
     count: countTalentRequests,
+    // This term's points (done requests) and the under-review and draft counts; no topics.
+    summary: async (userId) => {
+      const t = await talentOverview(userId, new Date());
+      return t && { semester: t.semester, points: t.points, review: t.review, draft: t.draft };
+    },
   }),
-  nisitez: defineIngester({ source: "nisitez" }),
+  nisitez: defineIngester({
+    source: "nisitez",
+    data: nisitezData,
+    save: saveNisitez,
+    count: countNisitez,
+    summary: listNisitezForms,
+  }),
 };
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });

@@ -206,6 +206,13 @@ their rows in `session` and their `mcv` row in `connector_credential`.
 - **No public projects or APIs found.**
 - **Plan:** launcher link now; extension (rank 4) in Phase 4 after looking at what data exists.
   Ask its developers (siamcodex) directly, since it is a small student-run product.
+- **Built (Phase 4, extension):** server-rendered pages, no JSON API; logged out redirects to
+  `/login`. The collector (`apps/extension/collectors/nisitez.js`) reads `/portal/inbox` (forms:
+  uuid, title, type, Thai Buddhist-era sent date, answered when the badge is `ตอบแล้ว`) and
+  `/portal/links` (the program's systems: http/https only). It never reads the `regcode` shown
+  beside a title, and never the portal home (`/portal`: grades). Unanswered forms are tasks with
+  no due date; answered or vanished ones are completed, never deleted. Details:
+  `docs/discovery/phase4-findings.md`.
 
 ### CEDT-ICES (`cedt-ices.com`)
 

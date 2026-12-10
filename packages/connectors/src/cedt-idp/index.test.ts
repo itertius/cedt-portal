@@ -21,7 +21,7 @@ describe("CEDT IDP", () => {
       mapCedtProfile({
         userId: "s7sewar56a",
         userType: "CEDT_STUDENT",
-        studentId: "6630000021",
+        studentId: "6900000001",
         firstNameEn: "Somchai",
         lastNameEn: "Jaidee",
         firstNameTh: "สมชาย",
@@ -31,7 +31,7 @@ describe("CEDT IDP", () => {
     ).toEqual({
       id: "s7sewar56a",
       name: "Somchai Jaidee",
-      email: "6630000021@student.chula.ac.th",
+      email: "6900000001@student.chula.ac.th",
       image: "https://cedtintern.cp.eng.chula.ac.th/api/public/files/x",
       emailVerified: false,
     });

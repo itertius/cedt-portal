@@ -1,5 +1,6 @@
 import {
   boolean,
+  date,
   doublePrecision,
   index,
   integer,
@@ -325,6 +326,27 @@ export const internship = pgTable(
     primaryKey({ columns: [t.userId, t.openingId] }),
     index("internship_user_comp_idx").on(t.userId, t.compensation),
   ],
+);
+
+/**
+ * Nisitez inbox forms, as the extension last saw them (never the regcode). Unanswered ones are
+ * also tasks; firstSeenAt drives the dashboard's "new forms" banner.
+ */
+export const nisitezForm = pgTable(
+  "nisitez_form",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    uuid: text("uuid").notNull(),
+    title: text("title").notNull(),
+    type: text("type").notNull(),
+    sentOn: date("sent_on", { mode: "string" }),
+    answered: boolean("answered").notNull().default(false),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.uuid] })],
 );
 
 /** Tokens for the CEDT Hub browser extension. Only a SHA-256 hash is stored. */

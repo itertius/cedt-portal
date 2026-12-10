@@ -5,6 +5,7 @@ import { getDb } from "./db";
 import { talentOverview } from "./ingest/talent";
 import { graderSummary } from "./sync/grader";
 import { bookmarkedInternships, internshipCount } from "./sync/intern";
+import { newNisitezForms, nisitezLinks } from "./sync/nisitez";
 import { recruitingClubs, upcomingTalentActivities } from "./sync/talent";
 
 const { appState, course, syncState, task } = schema;
@@ -74,47 +75,59 @@ export async function getDashboard(userId: string, now = new Date()) {
     completedAt: task.completedAt,
   };
 
-  const [open, done, courses, [sync], activities, grader, bookmarks, internships, talent, clubs] =
-    await Promise.all([
-      // Open tasks: overdue up to 30 days back, everything ahead, and undated ones.
-      db
-        .select(taskFields)
-        .from(task)
-        .leftJoin(course, eq(task.courseId, course.id))
-        .where(openTasks(userId, now))
-        .orderBy(asc(task.dueAt)),
-      db
-        .select(taskFields)
-        .from(task)
-        .leftJoin(course, eq(task.courseId, course.id))
-        .where(
-          and(eq(task.userId, userId), gte(task.completedAt, new Date(now.getTime() - 7 * DAY))),
-        )
-        .orderBy(desc(task.completedAt))
-        .limit(10),
-      db
-        .select({
-          id: course.id,
-          code: course.code,
-          title: course.title,
-          year: course.year,
-          semester: course.semester,
-          url: course.url,
-        })
-        .from(course)
-        .where(eq(course.userId, userId))
-        .orderBy(desc(course.year), desc(course.semester), asc(course.code)),
-      db
-        .select()
-        .from(syncState)
-        .where(and(eq(syncState.userId, userId), eq(syncState.source, "mcv"))),
-      upcomingTalentActivities(5, now),
-      graderSummary(userId),
-      bookmarkedInternships(userId, 5),
-      internshipCount(userId),
-      lastSeen(userId, "talent").then((seen) => talentOverview(userId, seen)),
-      recruitingClubs(),
-    ]);
+  const [
+    open,
+    done,
+    courses,
+    [sync],
+    activities,
+    grader,
+    bookmarks,
+    internships,
+    newForms,
+    links,
+    talent,
+    clubs,
+  ] = await Promise.all([
+    // Open tasks: overdue up to 30 days back, everything ahead, and undated ones.
+    db
+      .select(taskFields)
+      .from(task)
+      .leftJoin(course, eq(task.courseId, course.id))
+      .where(openTasks(userId, now))
+      .orderBy(asc(task.dueAt)),
+    db
+      .select(taskFields)
+      .from(task)
+      .leftJoin(course, eq(task.courseId, course.id))
+      .where(and(eq(task.userId, userId), gte(task.completedAt, new Date(now.getTime() - 7 * DAY))))
+      .orderBy(desc(task.completedAt))
+      .limit(10),
+    db
+      .select({
+        id: course.id,
+        code: course.code,
+        title: course.title,
+        year: course.year,
+        semester: course.semester,
+        url: course.url,
+      })
+      .from(course)
+      .where(eq(course.userId, userId))
+      .orderBy(desc(course.year), desc(course.semester), asc(course.code)),
+    db
+      .select()
+      .from(syncState)
+      .where(and(eq(syncState.userId, userId), eq(syncState.source, "mcv"))),
+    upcomingTalentActivities(5, now),
+    graderSummary(userId),
+    bookmarkedInternships(userId, 5),
+    internshipCount(userId),
+    lastSeen(userId, "nisitez").then((since) => newNisitezForms(userId, since)),
+    nisitezLinks(userId),
+    lastSeen(userId, "talent").then((seen) => talentOverview(userId, seen)),
+    recruitingClubs(),
+  ]);
 
   const latest = courses[0];
   const currentCourses = latest
@@ -137,6 +150,7 @@ export async function getDashboard(userId: string, now = new Date()) {
     grader,
     bookmarks,
     internships,
+    nisitez: { newForms, links },
     talent,
     clubs,
   };
