@@ -8,6 +8,7 @@ import { nextCookies } from "better-auth/next-js";
 import { type GenericOAuthConfig, genericOAuth } from "better-auth/plugins/generic-oauth";
 import { headers } from "next/headers";
 import { isEmailAllowed, parseAllowlist } from "./allowlist";
+import { CU_STUDENT_DOMAIN, cunetLogin } from "./auth/cunet";
 import { getDb } from "./db";
 import { fetchMcvProfile, MCV_PROVIDER_ID, MCV_URLS } from "./mcv/profile";
 
@@ -26,6 +27,9 @@ export const GOOGLE_PROVIDER_ID = "google";
 export const CEDT_PROVIDER_ID = "cedt";
 /** "Log in with Google" for invited people only (personal mode until MCV / CEDT clients exist). */
 export const googleLoginEnabled = () => googleEnabled && parseAllowlist().length > 0;
+/** "Log in with CUNET" shows once ALLOWED_EMAILS invites at least one Chula student. */
+export const cunetLoginEnabled = () =>
+  parseAllowlist().some((e) => e.endsWith(`@${CU_STUDENT_DOMAIN}`));
 /** "Log in with CEDT" (CEDT IDP) is on once CEDT issues us a client. */
 export const cedtEnabled = Boolean(
   process.env.CEDT_IDP_CLIENT_ID && process.env.CEDT_IDP_CLIENT_SECRET,
@@ -91,8 +95,8 @@ function oauthProviders(): GenericOAuthConfig[] {
     });
   }
   if (googleEnabled) {
-    // Google is only for Calendar sync: it can be linked to an account, never used to create one.
-    // A generic provider keeps every endpoint overridable for the local mock.
+    // Google links to any account (for Calendar sync), but only invited, verified emails can log
+    // in with it. A generic provider keeps every endpoint overridable for the local mock.
     providers.push({
       providerId: GOOGLE_PROVIDER_ID,
       name: "Google",
@@ -113,6 +117,10 @@ function oauthProviders(): GenericOAuthConfig[] {
   }
   return providers;
 }
+
+/** The OAuth provider of a callback request (`/callback/:id`), if any. */
+const oauthProvider = (ctx: { params?: unknown } | null) =>
+  (ctx?.params as { id?: string } | undefined)?.id;
 
 function createAuth() {
   return betterAuth({
@@ -135,19 +143,38 @@ function createAuth() {
     databaseHooks: {
       user: {
         create: {
-          // Only invited emails may create an account through Google.
+          // Only invited, Google-verified emails may create an account through Google.
           before: async (user, ctx) => {
-            const provider = (ctx?.params as { id?: string } | undefined)?.id;
-            if (provider === GOOGLE_PROVIDER_ID && !isEmailAllowed(user.email)) return false;
+            if (oauthProvider(ctx) !== GOOGLE_PROVIDER_ID) return;
+            if (!user.emailVerified || !isEmailAllowed(user.email)) return false;
           },
         },
       },
+      session: {
+        create: {
+          // Re-check the invite on every Google login, so removing an email from ALLOWED_EMAILS
+          // locks it out. Placeholder `*.invalid` emails (MCV / CEDT users who linked Google for
+          // Calendar) are never on the list and keep working. Open sessions keep renewing (see INTEGRATIONS.md).
+          before: async (session, ctx) => {
+            if (!ctx || oauthProvider(ctx) !== GOOGLE_PROVIDER_ID) return;
+            const user = await ctx.context.internalAdapter.findUserById(session.userId);
+            if (!user || user.email.endsWith(".invalid")) return;
+            if (!isEmailAllowed(user.email)) return false;
+          },
+        },
+      },
+    },
+    rateLimit: {
+      // On in every environment (Better Auth's default is production only). Memory storage is
+      // per instance; the per-student-ID limit in auth/cunet.ts is the one shared across them.
+      enabled: true,
+      customRules: { "/sign-in/cunet": { window: 60, max: 5 } },
     },
     session: {
       expiresIn: 60 * 60 * 24 * 7,
       updateAge: 60 * 60 * 24,
     },
-    plugins: [genericOAuth({ config: oauthProviders() }), nextCookies()],
+    plugins: [genericOAuth({ config: oauthProviders() }), cunetLogin(), nextCookies()],
   });
 }
 

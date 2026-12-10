@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { fileURLToPath } from "node:url";
 
 const appPort = Number(process.env.E2E_APP_PORT ?? 3300);
 const mcvPort = Number(process.env.E2E_MCV_PORT ?? 4310);
@@ -31,6 +32,10 @@ export const E2E = {
   aiCapUsd: 5,
   databaseURL,
   cronSecret: "e2e-cron-secret",
+  /** The mock MCV's CUNET fixture login (a local mock value, not a real credential). */
+  mockCunetLogin: "cunet-pass",
+  /** The app server's stdout + stderr (checked for leaked passwords). */
+  serverLog: fileURLToPath(new URL("../server.log", import.meta.url)),
   storageState: ".auth/student.json",
   appEnv: {
     DATABASE_URL: databaseURL,
@@ -43,9 +48,10 @@ export const E2E = {
     GOOGLE_CLIENT_SECRET: "e2e-google",
     GOOGLE_BASE_URL: `http://localhost:${googlePort}`,
     CRON_SECRET: "e2e-cron-secret",
-    ALLOWED_EMAILS: "owner@example.com, @invited.test",
+    ALLOWED_EMAILS:
+      "owner@example.com, @invited.test, 6900000000@student.chula.ac.th, 6900000002@student.chula.ac.th",
     MCV_WEB_BASE_URL: `http://localhost:${mcvPort}`,
-    MCV_PASSWORD_SYNC_EMAILS: "owner@example.com",
+    MCV_PASSWORD_SYNC_EMAILS: "owner@example.com, 6900000000@student.chula.ac.th",
     CREDENTIAL_ENCRYPTION_KEY: "e2e-credential-key-e2e-credential-key-0123456789",
     TALENT_BASE_URL: `http://localhost:${talentPort}`,
     GRADER_BASE_URL: `http://localhost:${graderPort}`,

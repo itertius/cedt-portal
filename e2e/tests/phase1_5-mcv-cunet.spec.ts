@@ -5,7 +5,7 @@ import { dbQuery } from "../support/helpers";
 // Phase 1.5f: MyCourseVille via the student's own CUNET login (owner-approved rule), gated by
 // MCV_PASSWORD_SYNC_EMAILS = owner@example.com.
 const CUNET = "6900000000";
-const PASSWORD = "cunet-pass";
+const MOCK_SECRET = E2E.mockCunetLogin;
 const stats = async (page: Page) =>
   (await (await page.request.get(`${E2E.mcvURL}/__test/web/stats`)).json()) as { logins: number };
 const mcvCard = (page: Page) => page.locator("section#mcv");
@@ -71,7 +71,7 @@ test.describe("Phase 1.5 · MyCourseVille via CUNET login", () => {
       test("connect: pending assignments with course names reach the dashboard", async () => {
         await page.goto("/settings");
         await mcvCard(page).getByLabel("CUNET username").fill(CUNET);
-        await mcvCard(page).getByLabel("CUNET password", { exact: true }).fill(PASSWORD);
+        await mcvCard(page).getByLabel("CUNET password", { exact: true }).fill(MOCK_SECRET);
         await mcvCard(page)
           .getByLabel(/I agree/)
           .check();
@@ -106,7 +106,7 @@ test.describe("Phase 1.5 · MyCourseVille via CUNET login", () => {
           const [table, column] = hit.split(".");
           const [found] = await dbQuery<{ n: number }>(
             `select count(*)::int as n from "${table}" where "${column}"::text like $1`,
-            [`%${PASSWORD}%`],
+            [`%${MOCK_SECRET}%`],
           );
           expect(found?.n, `password found in ${hit}`).toBe(0);
         }
@@ -179,7 +179,7 @@ test.describe("Phase 1.5 · MyCourseVille via CUNET login", () => {
         );
         expect(own?.n).toBe(0);
         await page.request.put(`${E2E.mcvURL}/__test/web/password`, {
-          form: { password: PASSWORD },
+          form: { password: MOCK_SECRET },
         });
       });
     });

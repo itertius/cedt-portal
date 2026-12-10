@@ -2,10 +2,12 @@ import { redirect } from "next/navigation";
 import {
   authConfigured,
   cedtEnabled,
+  cunetLoginEnabled,
   getSession,
   googleLoginEnabled,
   mcvEnabled,
 } from "@/lib/auth";
+import { CunetForm } from "./cunet-form";
 import { CedtSignInButton, GoogleSignInButton, McvSignInButton } from "./sign-in-button";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +15,11 @@ export const dynamic = "force-dynamic";
 /** Better Auth's error codes on the OAuth redirect, in plain words. */
 function errorMessage(code: string | undefined) {
   if (!code) return null;
-  if (/unable_to_create_user|signup_disabled|access_denied_by_hook/i.test(code)) {
+  if (
+    /unable_to_create_user|unable_to_create_session|signup_disabled|access_denied_by_hook/i.test(
+      code,
+    )
+  ) {
     return "This account isn't invited to CEDT Hub yet. Ask the owner to add your email.";
   }
   if (/access_denied/i.test(code)) return "Sign-in was cancelled.";
@@ -30,7 +36,8 @@ export default async function LoginPage({
   const next = rawNext && /^\/(?!\/)[^\\]*$/.test(rawNext) ? rawNext : "/";
   if (await getSession()) redirect(next);
   const google = googleLoginEnabled();
-  const anyProvider = mcvEnabled || cedtEnabled || google;
+  const cunet = cunetLoginEnabled();
+  const anyProvider = cunet || mcvEnabled || cedtEnabled || google;
   const ready = authConfigured && anyProvider;
   const message = errorMessage(error);
 
@@ -43,6 +50,7 @@ export default async function LoginPage({
         </p>
       ) : null}
       <div className="stack">
+        {cunet ? <CunetForm next={next} disabled={!authConfigured} /> : null}
         {cedtEnabled ? (
           <>
             <p>Use your CEDT account, the same one as Talent Journey and the Intern Portal.</p>
@@ -65,14 +73,14 @@ export default async function LoginPage({
         {google ? (
           <>
             <p className="muted small">
-              {cedtEnabled || mcvEnabled
+              {cunet || cedtEnabled || mcvEnabled
                 ? "Invited? You can also use Google."
                 : "CEDT Hub is invite-only for now."}
             </p>
             <GoogleSignInButton
               next={next}
               disabled={!authConfigured}
-              secondary={cedtEnabled || mcvEnabled}
+              secondary={cunet || cedtEnabled || mcvEnabled}
             />
           </>
         ) : null}

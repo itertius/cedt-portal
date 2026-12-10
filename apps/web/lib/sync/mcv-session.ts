@@ -62,7 +62,17 @@ export async function connectMcvPassword(
 ) {
   if (!mcvPasswordSyncAllowed(email))
     throw new McvPasswordSyncDisabledError("Not enabled for this account");
-  const jar = await mcvLogin(username, password);
+  await storeMcvLogin(userId, username, password, await mcvLogin(username, password));
+  return syncMcvSession(userId, { force: true });
+}
+
+/** Save CUNET credentials with the session of a login that just succeeded (no second login). */
+export async function storeMcvLogin(
+  userId: string,
+  username: string,
+  password: string,
+  jar: Awaited<ReturnType<typeof mcvLogin>>,
+) {
   await writeSecret(userId, {
     u: username,
     p: password,
@@ -70,7 +80,6 @@ export async function connectMcvPassword(
     lastLoginAt: Date.now(),
     blocked: false,
   });
-  return syncMcvSession(userId, { force: true });
 }
 
 export async function hasMcvPassword(userId: string) {
