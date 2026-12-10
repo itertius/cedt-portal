@@ -16,7 +16,7 @@ export async function syncGroupCopies(groupId: string) {
   const prefix = `${groupId}:`;
   await db.execute(sql`
     insert into event (user_id, source, source_id, title, description, location, starts_at, ends_at, url)
-    select m.user_id, 'group', ${prefix} || s.id::text, s.title, 'Study group: ' || g.name,
+    select m.user_id, 'group'::source, ${prefix}::text || s.id::text, s.title, 'Study group: ' || g.name,
            s.location, s.starts_at, s.ends_at, '/community/groups/' || g.id::text
     from group_session s
     join study_group g on g.id = s.group_id
@@ -31,13 +31,13 @@ export async function syncGroupCopies(groupId: string) {
   // group copies ever number in the hundreds of thousands.
   await db.execute(sql`
     delete from event e
-    where e.source = 'group' and starts_with(e.source_id, ${prefix})
+    where e.source = 'group'::source and starts_with(e.source_id, ${prefix}::text)
       and not exists (
         select 1 from group_session s
         join group_member m on m.group_id = s.group_id
         join profile p on p.user_id = m.user_id and p.banned_at is null
         where s.group_id = ${groupId} and m.user_id = e.user_id
-          and e.source_id = ${prefix} || s.id::text)`);
+          and e.source_id = ${prefix}::text || s.id::text)`);
 }
 
 /** Re-sync every group a user belongs to (their ban or unban). */
