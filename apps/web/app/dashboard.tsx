@@ -77,7 +77,7 @@ function NisitezBanner({ forms }: { forms: Data["nisitez"]["newForms"] }) {
   return (
     <section className="card alert" aria-labelledby="nisitez-new-h">
       <h2 id="nisitez-new-h">
-        New Nisitez forms <span className="muted">{forms.length}</span>
+        New Nisitez forms <span className="muted">{forms[0]?.total ?? forms.length}</span>
       </h2>
       <ul className="tasks">
         {forms.map((f) => (

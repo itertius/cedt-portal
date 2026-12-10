@@ -27,6 +27,14 @@ const initialForms = () => [
     badge: "ตอบแล้ว",
     regcode: "RC-6900000000-1204",
   },
+  {
+    uuid: "0f6c2a1e-5b7d-4c1a-9e3f-00000000a003",
+    title: "ขอเอกสารรับรองสถานะนิสิต",
+    type: "คำขอ",
+    sent: "1 ธ.ค. 2569",
+    badge: "รอตอบ", // a badge other than ตอบแล้ว: still pending
+    regcode: "RC-6900000000-5590",
+  },
 ];
 let forms = initialForms();
 let hits = {};
@@ -40,7 +48,10 @@ const links = [
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const html = (res, body) => {
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-  res.end(`<!doctype html><html lang="th"><body><main>${body}</main></body></html>`);
+  // The shared layout has its own new-tab link outside <main>; it is not a program system.
+  res.end(
+    `<!doctype html><html lang="th"><body><header><a href="https://example.com/help" target="_blank">Layout Help</a></header><main>${body}</main></body></html>`,
+  );
 };
 const json = (res, status, body) => {
   res.writeHead(status, { "Content-Type": "application/json" });
@@ -54,7 +65,7 @@ const inbox = () =>
   <div><p class="truncate font-medium">${esc(f.title)}</p>
     <span class="font-mono text-xs">${esc(f.regcode)}</span>
     <p class="text-xs text-muted-foreground">${esc(f.type)} · ส่งเมื่อ ${esc(f.sent)}</p></div>
-  ${f.badge ? `<span data-slot="badge" data-variant="success">${esc(f.badge)}</span>` : ""}
+  ${f.badge ? `<span data-slot="badge" data-variant="${f.badge === "ตอบแล้ว" ? "success" : "warning"}">${esc(f.badge)}</span>` : ""}
 </a>`,
     )
     .join("\n")}`;

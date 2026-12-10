@@ -25,9 +25,15 @@
     }
   }
 
+  /** The inbox's forms, or null when the page is not the inbox we know (never send a false []). */
   function forms(doc) {
     const out = [];
-    for (const a of doc.querySelectorAll('a[href^="/portal/inbox/"]')) {
+    const anchors = doc.querySelectorAll('a[href^="/portal/inbox/"]');
+    const heading = [...doc.querySelectorAll("h1, h2")].some((h) =>
+      text(h).includes("แบบฟอร์มและคำขอ"),
+    );
+    if (anchors.length === 0 && !heading) return null;
+    for (const a of anchors) {
       const uuid = a.getAttribute("href").slice("/portal/inbox/".length).split(/[/?#]/)[0];
       // Strict: the title paragraph only, so the regcode beside it never comes along.
       const title = text(a.querySelector("p.truncate"));
@@ -47,7 +53,9 @@
 
   function links(doc) {
     const out = [];
+    // Only the page's own list items (title span + "(เปิดในแท็บใหม่)"), not layout links.
     for (const a of doc.querySelectorAll('a[target="_blank"][href]')) {
+      if (!text(a).includes("(เปิดในแท็บใหม่)")) continue;
       let url;
       try {
         url = new URL(a.getAttribute("href"), location.href);
@@ -69,7 +77,8 @@
     const [inbox, linksPage] = await Promise.all([page("/portal/inbox"), page("/portal/links")]);
     if (inbox === "login" || linksPage === "login") return send({ loggedIn: false });
     const data = {};
-    if (inbox) data.forms = forms(inbox).slice(0, 300);
+    const inboxForms = inbox && forms(inbox);
+    if (inboxForms) data.forms = inboxForms.slice(0, 300);
     if (linksPage) data.links = links(linksPage);
     if (data.forms || data.links) send({ loggedIn: true, data });
   })();

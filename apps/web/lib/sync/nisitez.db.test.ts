@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildTools } from "../ai/tools";
 import { getDashboard, markSeen } from "../dashboard";
 import { getDb } from "../db";
+import { saveTalentRequests } from "../ingest/talent";
 import { nisitezData, saveNisitez } from "./nisitez";
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -45,7 +46,14 @@ run("nisitez (database)", () => {
       .where(inArray(schema.user.id, [me, other]));
     await db()
       .delete(schema.appState)
-      .where(inArray(schema.appState.key, [`nisitez.links:${me}`, `seen:nisitez:${me}`]));
+      .where(
+        inArray(schema.appState.key, [
+          `nisitez.links:${me}`,
+          `seen:nisitez:${me}`,
+          `talent.term:${me}`,
+          `talent.term:${other}`,
+        ]),
+      );
   });
 
   it("the schema refuses extra fields (a regcode) and bad uuids", () => {
@@ -86,6 +94,17 @@ run("nisitez (database)", () => {
     expect((await tasks(me)).find((t) => t.sourceId === "f-3")?.completedAt).toBeNull();
     await saveNisitez(me, { forms: [] });
     expect((await tasks(me)).every((t) => t.completedAt)).toBe(true);
+    // The gone form is kept as answered, so if a later snapshot lists it again it is not "new".
+    const seen = () =>
+      db()
+        .select({ at: schema.nisitezForm.firstSeenAt, answered: schema.nisitezForm.answered })
+        .from(schema.nisitezForm)
+        .where(and(eq(schema.nisitezForm.userId, me), eq(schema.nisitezForm.uuid, "f-3")));
+    const [gone] = await seen();
+    expect(gone?.answered).toBe(true);
+    await saveNisitez(me, { forms: [form("f-3", "New")] });
+    expect((await seen())[0]?.at).toEqual(gone?.at);
+    await saveNisitez(me, { forms: [] });
   });
 
   it("links: http(s) only, re-checked on read; banner shows unanswered forms new since seen", async () => {
@@ -111,7 +130,7 @@ run("nisitez (database)", () => {
     expect((await getDashboard(other)).nisitez).toEqual({ newForms: [], links: [] });
   });
 
-  it("AI tools read only the closure user's forms; talent_summary has nothing until Talent syncs", async () => {
+  it("AI tools read only the closure user's data, whatever userId the model sends", async () => {
     await saveNisitez(other, { forms: [form("o-1", "Other user's form")] });
     const tools = buildTools(me, "00000000-0000-4000-8000-000000000001", []);
     const nisitez = tools.find((t) => t.name === "nisitez_forms");
@@ -123,5 +142,27 @@ run("nisitez (database)", () => {
     expect(String(await talent?.run({ userId: other } as never))).toBe(
       "No Talent Journey data yet.",
     );
+    // Talent: this term's done points (step 4) plus review and draft counts, for me only.
+    const semester = { id: 77, year: 2026, sequence: 2 };
+    const r = (id: number, step: number, score: number) => ({
+      id,
+      semesterId: 77,
+      topic: `T${id}`,
+      category: null,
+      score,
+      step,
+      updatedAt: null,
+    });
+    await saveTalentRequests(me, {
+      semester,
+      requests: [r(1, 4, 1.1), r(2, 4, 2.2), r(3, 2, 9), r(4, 1, 9), r(5, 0, 50)],
+    });
+    await saveTalentRequests(other, { semester, requests: [r(1, 4, 999)] });
+    expect(JSON.parse(String(await talent?.run({ userId: other } as never)))).toEqual({
+      semester,
+      points: 3.3,
+      review: 1,
+      draft: 1,
+    });
   });
 });

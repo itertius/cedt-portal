@@ -72,8 +72,11 @@ export async function saveNisitez(userId: string, data: NisitezData) {
             },
           });
       const keep = forms.map((f) => f.uuid);
+      // A form gone from the inbox is kept as answered (its task is completed below), so its
+      // firstSeenAt survives and it never comes back as "new" if a later snapshot lists it again.
       await tx
-        .delete(nisitezForm)
+        .update(nisitezForm)
+        .set({ answered: true, updatedAt: new Date() })
         .where(
           and(
             eq(nisitezForm.userId, userId),
@@ -130,10 +133,10 @@ export async function listNisitezForms(userId: string, limit = 50) {
     .limit(limit);
 }
 
-/** Unanswered forms first seen after `since` (the dashboard banner). */
+/** Unanswered forms first seen after `since` (the dashboard banner); `total` counts past the limit. */
 export async function newNisitezForms(userId: string, since: Date) {
   const rows = await getDb()
-    .select(formFields)
+    .select({ ...formFields, total: sql<number>`(count(*) over ())::int` })
     .from(nisitezForm)
     .where(
       and(
