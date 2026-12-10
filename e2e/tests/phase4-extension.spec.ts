@@ -188,7 +188,7 @@ test("Phase 4 · Grader in-progress tasks, ingest API errors, popup platforms an
   await hub.goto("/settings");
   const grader = hub.locator("section#grader");
   await grader.getByLabel("Grader login").fill(E2E.mockGrader.login);
-  await grader.getByLabel("Grader password").fill(E2E.mockGrader.secret);
+  await grader.getByLabel("Grader password").fill(E2E.mockGrader.phrase);
   await grader.getByRole("button", { name: "Connect Grader" }).click();
   await expect(grader).toContainText("3 problems, 1 solved.");
   await hub.goto("/");

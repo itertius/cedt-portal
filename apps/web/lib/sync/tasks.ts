@@ -30,6 +30,8 @@ export async function saveTaskSnapshot(
   db: Db | Tx = getDb(),
 ) {
   const now = new Date();
+  // One row per sourceId (the last wins): Postgres refuses to upsert the same row twice.
+  tasks = [...new Map(tasks.map((t) => [t.sourceId, t])).values()];
   if (tasks.length > 0) {
     await db
       .insert(task)
