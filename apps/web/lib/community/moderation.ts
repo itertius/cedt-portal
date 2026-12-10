@@ -14,6 +14,7 @@ import {
 } from "./access";
 import { boardReadable, displayNames, visibleTo } from "./boards";
 import { nameKey } from "./names";
+import { notifyAutoHidden, notifyModeration } from "./notifications";
 import { syncUserGroups } from "./sessions";
 
 const { board, comment, post, profile, report } = schema;
@@ -47,13 +48,14 @@ async function visibleTarget(viewer: Viewer, type: TargetType, id: string) {
       .from(post)
       .innerJoin(board, eq(board.id, post.boardId))
       .where(and(eq(post.id, id), visibleTo(viewer, post), boardReadable(viewer)));
-    return p ?? null;
+    return p ? { ...p, postId: id, commentId: null } : null;
   }
   const [c] = await db
     .select({
       authorId: comment.authorId,
       deletedAt: comment.deletedAt,
       hiddenAt: comment.hiddenAt,
+      postId: comment.postId,
     })
     .from(comment)
     .innerJoin(post, eq(post.id, comment.postId))
@@ -66,12 +68,12 @@ async function visibleTarget(viewer: Viewer, type: TargetType, id: string) {
         boardReadable(viewer),
       ),
     );
-  return c ?? null;
+  return c ? { ...c, commentId: id } : null;
 }
 
 /**
  * Report an item once. A repeat report is a no-op. At AUTO_HIDE_AT distinct open reporters the
- * item is hidden from everyone but its author and moderators (PR C: notify moderators here).
+ * item is hidden from everyone but its author and moderators Moderators are notified.
  */
 export async function reportItem(
   viewer: Viewer,
@@ -116,7 +118,9 @@ export async function reportItem(
     .set({ hiddenAt: new Date(), hiddenReason: "reports" })
     .where(and(eq(t.id, id), isNull(t.hiddenAt)))
     .returning({ id: t.id });
-  return { ok: true, hidden: hidden.length > 0 };
+  if (hidden.length === 0) return { ok: true, hidden: false };
+  await notifyAutoHidden({ targetType: type, postId: target.postId, commentId: target.commentId });
+  return { ok: true, hidden: true };
 }
 
 export type ModAction = "restore" | "hide" | "delete";
@@ -124,7 +128,7 @@ const MOD_ACTIONS: ModAction[] = ["restore", "hide", "delete"];
 
 /**
  * Restore, hide or delete a reported item, and resolve its open reports. A moderator delete
- * keeps the body for evidence (only the author's delete clears it). PR C: notify the author.
+ * keeps the body for evidence (only the author's delete clears it). The author is notified.
  */
 export async function moderate(
   viewer: Viewer,
@@ -146,12 +150,17 @@ export async function moderate(
       : action === "hide"
         ? { hiddenAt: now, hiddenReason: "moderator" as const }
         : { hiddenAt: now, hiddenReason: "moderator" as const, deletedAt: now };
-  const done = await getDb().update(t).set(set).where(eq(t.id, id)).returning({ id: t.id });
-  if (done.length === 0) return notFound();
+  const [done] = await getDb()
+    .update(t)
+    .set(set)
+    .where(eq(t.id, id))
+    .returning({ authorId: t.authorId });
+  if (!done) return notFound();
   await getDb()
     .update(report)
     .set({ resolvedAt: now, resolvedBy: viewer.userId, action: action as ModAction })
     .where(and(eq(report.targetType, type), eq(report.targetId, id), isNull(report.resolvedAt)));
+  await notifyModeration(done.authorId, viewer.userId, action as ModAction, type, id);
   return { ok: true };
 }
 

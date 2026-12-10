@@ -5,6 +5,7 @@ import { eventInputSchema } from "../calendar/events";
 import { getDb } from "../db";
 import { fail, isUuid, notFound, type Result, text, type Viewer, writeGate } from "./access";
 import { signInvite, verifyInvite } from "./invite";
+import { forgetGroupSessions, notifyGroupSession } from "./notifications";
 import { syncGroupCopies } from "./sessions";
 
 const { board, course, groupMember, groupSession, profile, studyGroup } = schema;
@@ -203,6 +204,7 @@ export async function leaveGroup(viewer: Viewer, groupId: unknown): Promise<Resu
     .delete(groupMember)
     .where(and(eq(groupMember.groupId, groupId as string), eq(groupMember.userId, viewer.userId)));
   await syncGroupCopies(groupId as string);
+  await forgetGroupSessions(viewer.userId, groupId as string);
   return { ok: true };
 }
 
@@ -264,6 +266,7 @@ export async function createSession(
     .values({ ...s, groupId: groupId as string, createdBy: viewer.userId })
     .returning({ id: groupSession.id });
   await syncGroupCopies(groupId as string);
+  await notifyGroupSession(groupId as string, row?.id as string, viewer.userId);
   return { ok: true, id: row?.id as string };
 }
 

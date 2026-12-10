@@ -7,6 +7,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { type GenericOAuthConfig, genericOAuth } from "better-auth/plugins/generic-oauth";
 import { headers } from "next/headers";
+import { cache } from "react";
 import { isEmailAllowed, parseAllowlist } from "./allowlist";
 import { CU_STUDENT_DOMAIN, cunetLogin } from "./auth/cunet";
 import { getDb } from "./db";
@@ -187,7 +188,8 @@ export function getAuth(): Auth | null {
   return cached;
 }
 
-export async function getSession() {
+/** The current session, looked up once per request (pages and the nav both ask). */
+export const getSession = cache(async () => {
   const auth = getAuth();
   if (!auth) return null;
   try {
@@ -196,4 +198,4 @@ export async function getSession() {
     console.error("getSession failed", err);
     return null;
   }
-}
+});

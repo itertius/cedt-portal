@@ -2,7 +2,8 @@ import { type Browser, expect, type Page, test } from "@playwright/test";
 import { E2E } from "../support/env";
 import { bkkDay, dbQuery } from "../support/helpers";
 
-// Phase 5 (PR A): profiles, public boards, reports with auto-hide, moderation, bans, AI gate.
+// Phase 5: profiles, public boards, reports with auto-hide, moderation, bans, AI gate (PR A),
+// and notifications (PR C).
 // Every user is a separate browser context with its own client IP (Better Auth allows 3
 // sign-ins per IP per 10 s). Users sign in with CUNET (mock CU-SSO, synthetic IDs).
 const U = E2E.community;
@@ -328,6 +329,96 @@ test.describe
       expect(back.status()).toBe(200);
     });
 
+    test("S7: replies and moderation results ring the bell; reading clears it", async () => {
+      const { a, b, mod } = pages;
+      const bell = (p: Page, n = 0) =>
+        p.getByRole("link", {
+          name: n ? `Notifications, ${n} unread` : "Notifications",
+          exact: true,
+        });
+      // The auto-hide in S3 told the moderator.
+      await mod.goto("/notifications");
+      await expect(
+        mod.getByRole("listitem", { name: "Unread: A comment was hidden after reports" }),
+      ).toBeVisible();
+
+      // Start from zero (S2-S4 left replies and a restore behind).
+      for (const p of [a, b]) {
+        expect((await p.request.post("/api/community/notifications", { data: {} })).status()).toBe(
+          200,
+        );
+      }
+      await a.goto(postUrl);
+      await expect(bell(a)).toBeVisible();
+      // Replying to your own post doesn't notify you.
+      await a.request.post(`/api/community/posts/${postId}/comments`, {
+        data: { body: "my own note" },
+      });
+      for (const body of ["First reply", "Second reply"]) {
+        const r = await b.request.post(`/api/community/posts/${postId}/comments`, {
+          data: { body },
+        });
+        expect(r.status()).toBe(200);
+      }
+      await a.reload();
+      await expect(bell(a, 2)).toBeVisible();
+
+      await bell(a, 2).click();
+      await expect(a).toHaveURL(/\/notifications$/);
+      const text = `${NAMES.b} replied to your post “Hello from A”`;
+      const unread = a.getByRole("listitem", { name: `Unread: ${text}` });
+      await expect(unread).toHaveCount(2);
+      expectNoPii(await a.content(), ["b"]);
+      expectNoPii(await (await a.request.get("/notifications", { headers: { RSC: "1" } })).text(), [
+        "b",
+      ]);
+      const api = await (await a.request.get("/api/community/notifications")).text();
+      expect(api).toContain(NAMES.b);
+      expectNoPii(api, ["b"]);
+
+      // B can't open (and so mark read) A's notification.
+      const [{ id: aNote }] = (await dbQuery<{ id: string }>(
+        `select n.id from notification n join "user" u on u.id = n.user_id
+          where u.email = $1 and n.read_at is null limit 1`,
+        [email(U.a)],
+      )) as [{ id: string }];
+      expect((await b.request.get(`/notifications/${aNote}`, { maxRedirects: 0 })).status()).toBe(
+        404,
+      );
+      await a.reload();
+      await expect(unread).toHaveCount(2);
+
+      // Opening one goes to the post and marks it read; "Mark all read" clears the rest.
+      await unread.first().getByRole("link").click();
+      await expect(a).toHaveURL(new RegExp(`${postId}$`));
+      await expect(bell(a, 1)).toBeVisible();
+      await a.goto("/notifications");
+      const [action] = await Promise.all([
+        a.waitForResponse(
+          (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/notifications",
+        ),
+        a.getByRole("button", { name: "Mark all read" }).click(),
+      ]);
+      expectNoPii(await action.text(), ["b"]);
+      await expect(bell(a)).toBeVisible();
+      await expect(a.getByRole("button", { name: "Mark all read" })).toHaveCount(0);
+
+      // A moderator's action notifies the author, without naming the moderator.
+      const [{ id: reply }] = (await dbQuery<{ id: string }>(
+        `select id from comment where body = 'First reply'`,
+      )) as [{ id: string }];
+      const hide = await mod.request.post("/api/community/moderation", {
+        data: { action: "hide", targetType: "comment", targetId: reply },
+      });
+      expect(hide.status()).toBe(200);
+      await b.goto("/notifications");
+      await expect(bell(b, 1)).toBeVisible();
+      await expect(
+        b.getByRole("listitem", { name: "Unread: A moderator hid your comment" }),
+      ).toBeVisible();
+      expect(await b.content()).not.toContain(NAMES.mod);
+    });
+
     test("S8: AI is only for AI_ALLOWED_EMAILS (fails closed)", async ({ page }) => {
       const { c } = pages;
       await c.goto("/assistant");
@@ -342,6 +433,7 @@ test.describe
   });
 
 // Phase 5 (PR B): invite-only study groups, private group boards, sessions in members' calendars.
+// PR C: a new session notifies the other members.
 // Founder cuts: no open groups, no directory, no "groups for your courses" suggestions.
 test.describe
   .serial("Phase 5 · Study groups", () => {
@@ -465,6 +557,14 @@ test.describe
 
       await a.goto(groupUrl);
       await addSession("Exam prep", "18:00", "20:00");
+      // B is told about the new session, by A's display name only (S7 of the plan).
+      const scheduled = `${NAMES.a} scheduled “Exam prep” in ${GROUP}`;
+      await b.goto("/notifications");
+      await expect(b.getByRole("listitem", { name: `Unread: ${scheduled}` })).toBeVisible();
+      expectNoPii(await b.content(), ["a"]);
+      expectNoPii(await (await b.request.get("/notifications", { headers: { RSC: "1" } })).text(), [
+        "a",
+      ]);
       await b.goto(`/calendar?date=${day}`);
       await expect(calendarItem(b, "Exam prep")).toContainText("18:00–20:00");
       await expect(b.locator(".legend .swatch.group")).toBeVisible();
@@ -518,5 +618,8 @@ test.describe
       await expect(calendarItem(b, "Exam prep")).toHaveCount(0);
       expect((await b.goto(boardUrl))?.status()).toBe(404);
       expect((await b.request.get(`/api/community/posts/${postId}`)).status()).toBe(404);
+      // ... and so are the notifications that name the group.
+      await b.goto("/notifications");
+      expect(await b.content()).not.toContain(GROUP);
     });
   });
