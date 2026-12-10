@@ -269,7 +269,8 @@ async function fromCollector(id, sender) {
     return false;
   }
   return (
-    url.origin === origin && p.paths.some((path) => url.pathname.startsWith(path.replace("*", "")))
+    url.origin === origin &&
+    p.paths.some((path) => url.pathname.startsWith(path.replaceAll("*", "")))
   );
 }
 
