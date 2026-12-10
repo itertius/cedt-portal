@@ -6,6 +6,7 @@ import { dateKeyOf, timeOf, todayKey } from "../calendar/time";
 import { getDashboard } from "../dashboard";
 import { getDb } from "../db";
 import { anthropic, BASE_PARAMS } from "./client";
+import { aiAllowedIds } from "./gate";
 import { logUsage, overCap } from "./usage";
 
 const { aiMessage, appState } = schema;
@@ -31,13 +32,16 @@ export async function getBriefing(userId: string): Promise<Briefing | null> {
   }
 }
 
-/** Users who used the assistant in the last 14 days; idle users get no daily (paid) briefing. */
+/**
+ * Users who used the assistant in the last 14 days and are on AI_ALLOWED_EMAILS; idle users get
+ * no daily (paid) briefing.
+ */
 export async function briefingUserIds(now = new Date()): Promise<string[]> {
   const rows = await getDb()
     .selectDistinct({ userId: aiMessage.userId })
     .from(aiMessage)
     .where(gte(aiMessage.createdAt, new Date(now.getTime() - ACTIVE_DAYS * 86_400_000)));
-  return rows.map((r) => r.userId);
+  return aiAllowedIds(rows.map((r) => r.userId));
 }
 
 const local = (d: Date) => `${dateKeyOf(d)} ${timeOf(d)}`;

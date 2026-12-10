@@ -6,6 +6,7 @@ import { schema } from "@cedt-hub/db";
 import { and, asc, eq, sql } from "@cedt-hub/db/orm";
 import { getDb } from "../db";
 import { aiEnabled, anthropic, BASE_PARAMS } from "./client";
+import { aiAllowedUser } from "./gate";
 import { buildTools, nowContext, systemPrompt } from "./tools";
 import { logUsage, overCap } from "./usage";
 
@@ -77,6 +78,8 @@ export async function runChat(
   now = new Date(),
 ): Promise<ChatResult> {
   if (!aiEnabled) return { status: "disabled" };
+  // AI_ALLOWED_EMAILS fails closed: checked here so every caller is gated.
+  if (!(await aiAllowedUser(userId))) return { status: "disabled" };
   // Checked before any request, so an over-cap user never reaches the API.
   if (await overCap(userId, now)) return { status: "limit" };
 

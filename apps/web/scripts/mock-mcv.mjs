@@ -69,7 +69,8 @@ const json = (res, status, body) => {
 };
 
 // ---- MyCourseVille website (CUNET login + pending panel) ----------------------------------------
-// Login: CUNET 6900000000 (or 6900000002, invited without password sync) / cunet-pass. Hooks: POST /__test/web/expire, GET /__test/web/stats,
+// Login: CUNET 6900000000 (or 6900000002, invited without password sync, or 690000001x, the
+// community spec users) / cunet-pass. Hooks: POST /__test/web/expire, GET /__test/web/stats,
 // PUT /__test/web/password (change the account password), PUT /__test/web/panel (replace items).
 const web = { password: "cunet-pass", sessions: new Set(), logins: 0, failedLogins: 0 };
 const COURSE_TITLES = {
@@ -133,7 +134,7 @@ async function handleWeb(req, res, url) {
     if (body.get("_token") !== "csrf-123") return html(res, 419, "Page expired");
     web.logins++;
     if (
-      !["6900000000", "6900000002"].includes(body.get("username")) ||
+      !/^(6900000000|6900000002|690000001\d)$/.test(body.get("username") ?? "") ||
       body.get("password") !== web.password
     ) {
       web.failedLogins++;
