@@ -12,8 +12,9 @@ import {
   type Viewer,
   writeGate,
 } from "./access";
-import { displayNames, visibleTo } from "./boards";
+import { boardReadable, displayNames, visibleTo } from "./boards";
 import { nameKey } from "./names";
+import { syncUserGroups } from "./sessions";
 
 const { board, comment, post, profile, report } = schema;
 const DAY = 86_400_000;
@@ -44,7 +45,8 @@ async function visibleTarget(viewer: Viewer, type: TargetType, id: string) {
     const [p] = await db
       .select({ authorId: post.authorId, deletedAt: post.deletedAt, hiddenAt: post.hiddenAt })
       .from(post)
-      .where(and(eq(post.id, id), visibleTo(viewer, post)));
+      .innerJoin(board, eq(board.id, post.boardId))
+      .where(and(eq(post.id, id), visibleTo(viewer, post), boardReadable(viewer)));
     return p ?? null;
   }
   const [c] = await db
@@ -55,7 +57,15 @@ async function visibleTarget(viewer: Viewer, type: TargetType, id: string) {
     })
     .from(comment)
     .innerJoin(post, eq(post.id, comment.postId))
-    .where(and(eq(comment.id, id), visibleTo(viewer, comment), visibleTo(viewer, post)));
+    .innerJoin(board, eq(board.id, post.boardId))
+    .where(
+      and(
+        eq(comment.id, id),
+        visibleTo(viewer, comment),
+        visibleTo(viewer, post),
+        boardReadable(viewer),
+      ),
+    );
   return c ?? null;
 }
 
@@ -181,7 +191,10 @@ export async function setBan(
     )
     .where(eq(profile.userId, userId))
     .returning({ userId: profile.userId });
-  return done.length > 0 ? { ok: true } : notFound();
+  if (done.length === 0) return notFound();
+  // Banned members keep their groups but lose (and on unban regain) session copies.
+  await syncUserGroups(userId);
+  return { ok: true };
 }
 
 const reasonSummary = (reasons: string[]) => {

@@ -1,6 +1,6 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { E2E } from "../support/env";
-import { dbQuery } from "../support/helpers";
+import { bkkDay, dbQuery } from "../support/helpers";
 
 // Phase 5 (PR A): profiles, public boards, reports with auto-hide, moderation, bans, AI gate.
 // Every user is a separate browser context with its own client IP (Better Auth allows 3
@@ -338,5 +338,185 @@ test.describe
       // The mock MCV student is on the list: the gate is not stuck closed.
       await page.goto("/assistant");
       await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+    });
+  });
+
+// Phase 5 (PR B): invite-only study groups, private group boards, sessions in members' calendars.
+// Founder cuts: no open groups, no directory, no "groups for your courses" suggestions.
+test.describe
+  .serial("Phase 5 · Study groups", () => {
+    const pages = {} as Record<"a" | "b" | "c", Page>;
+    const GROUP = "P5 Study Crew";
+    let groupUrl = "";
+    let invite = "";
+    let boardUrl = "";
+    let postId = "";
+    const day = bkkDay(3);
+
+    test.beforeAll(async ({ browser }) => {
+      for (const [i, who] of (["a", "b", "c"] as const).entries()) {
+        pages[who] = await signIn(browser, who, `203.0.113.${191 + i}`);
+        // Joined already when the PR A block ran first; 409 then.
+        const r = await pages[who].request.post("/api/community/profile", {
+          data: { displayName: NAMES[who], accept: true },
+        });
+        expect([200, 409]).toContain(r.status());
+      }
+      // A's mock MCV course (the group's course label).
+      await dbQuery(
+        `insert into course (user_id, source, source_id, code, title)
+         select id, 'mcv', 'e2e-p5-course', '2110101', 'Computer Programming' from "user"
+         where email = $1 on conflict do nothing`,
+        [email(U.a)],
+      );
+    });
+    test.afterAll(async () => {
+      for (const p of Object.values(pages)) await p.context().close();
+    });
+
+    test("S5: an invite-only group is invisible to non-members; B joins by invite link", async () => {
+      const { a, b, c } = pages;
+      await a.goto("/community");
+      await a.getByRole("link", { name: "Study groups" }).click();
+      await expect(a.getByRole("heading", { name: "Study groups" })).toBeVisible();
+      await a.locator("summary", { hasText: "New group" }).click();
+      const form = a.getByRole("form", { name: "New group" });
+      await form.getByLabel("Name").fill(GROUP);
+      await form.getByLabel("Course").selectOption({ label: "2110101 Computer Programming" });
+      await form.getByRole("button", { name: "Create group" }).click();
+      await expect(a.getByRole("heading", { name: GROUP })).toBeVisible();
+      await expect(a.getByText("2110101", { exact: true })).toBeVisible();
+      groupUrl = new URL(a.url()).pathname;
+      const inviteBox = a.getByRole("textbox", { name: "Invite link" });
+      await expect(inviteBox).toHaveValue(/^http.*\/community\/groups\/join\?token=/);
+      invite = await inviteBox.inputValue();
+
+      await a.getByRole("link", { name: "Group board" }).click();
+      // The group page has its own "Title" box (sessions): wait until the board has loaded.
+      await a.waitForURL(/\/community\/group-/);
+      boardUrl = new URL(a.url()).pathname;
+      await a.getByRole("textbox", { name: "Title" }).fill("Group secret");
+      await a.getByRole("textbox", { name: "Body" }).fill("Only for the crew");
+      await a.getByRole("button", { name: "Post", exact: true }).click();
+      await expect(a.getByRole("heading", { name: "Group secret" })).toBeVisible();
+      const postUrl = new URL(a.url()).pathname;
+      postId = postUrl.split("/").at(-1) as string;
+
+      // C is not a member: every URL and the API act as if the group doesn't exist.
+      for (const url of [groupUrl, boardUrl, postUrl]) {
+        expect((await c.goto(url))?.status()).toBe(404);
+      }
+      expect((await c.request.get(`/api/community/posts/${postId}`)).status()).toBe(404);
+      const sneaky = await c.request.post(`/api/community/posts/${postId}/comments`, {
+        data: { body: "let me in" },
+      });
+      expect(sneaky.status()).toBe(404);
+      await c.goto("/community/groups");
+      expect(await c.content()).not.toContain(GROUP);
+      await c.goto("/community");
+      expect(await c.content()).not.toContain(GROUP);
+
+      // A tampered token fails to join.
+      const token = new URL(invite).searchParams.get("token") as string;
+      const tampered = `${token.slice(0, -3)}abc`;
+      const bad = await c.request.post("/api/community/groups/join", { data: { token: tampered } });
+      expect(bad.status()).toBe(400);
+      await c.goto(`/community/groups/join?token=${encodeURIComponent(tampered)}`);
+      await expect(c.locator("main").getByRole("alert")).toHaveText(
+        "This invite link is invalid or expired.",
+      );
+      expect((await c.goto(groupUrl))?.status()).toBe(404);
+
+      // B follows the link, joins, and can read and post on the board.
+      const landing = await b.goto(invite);
+      expect(landing?.headers()["referrer-policy"]).toBe("no-referrer");
+      await expect(b.getByRole("heading", { name: `Join ${GROUP}?` })).toBeVisible();
+      await b.getByRole("button", { name: `Join ${GROUP}` }).click();
+      await expect(b).toHaveURL(new RegExp(`${groupUrl}$`));
+      const members = b.getByRole("region", { name: "Members" });
+      await expect(members).toContainText(NAMES.a);
+      await expect(members).toContainText("OWNER");
+      await expect(members).toContainText(NAMES.b);
+      await expect(b.getByRole("region", { name: "Invite link" })).toHaveCount(0);
+      expectNoPii(await b.content(), ["a"]);
+      expectNoPii(await a.content(), ["b"]);
+
+      await b.goto(postUrl);
+      await expect(b.getByRole("heading", { name: "Group secret" })).toBeVisible();
+      await b.getByRole("textbox", { name: "Body" }).fill("Count me in");
+      await b.getByRole("button", { name: "Comment", exact: true }).click();
+      await expect(b.getByRole("listitem", { name: `Comment by ${NAMES.b}` })).toBeVisible();
+      expectNoPii(await b.content(), ["a"]);
+    });
+
+    test("S6: sessions show in members' calendars, follow edits, and leave with the member", async () => {
+      const { a, b } = pages;
+      const calendarItem = (p: Page, title: string) =>
+        p.locator(".cal-item.source-group", { hasText: title });
+      const addSession = async (title: string, start: string, end: string) => {
+        const form = a.getByRole("form", { name: "New session" });
+        await form.getByLabel("Title").fill(title);
+        await form.getByLabel("Date").fill(day);
+        await form.getByLabel("Start").fill(start);
+        await form.getByLabel("End").fill(end);
+        await form.getByRole("button", { name: "Add session" }).click();
+        await expect(a.getByRole("listitem", { name: `Session ${title}` })).toBeVisible();
+      };
+
+      await a.goto(groupUrl);
+      await addSession("Exam prep", "18:00", "20:00");
+      await b.goto(`/calendar?date=${day}`);
+      await expect(calendarItem(b, "Exam prep")).toContainText("18:00–20:00");
+      await expect(b.locator(".legend .swatch.group")).toBeVisible();
+      // B's copy is read-only: it links to the group, and the event editor refuses it.
+      await expect(calendarItem(b, "Exam prep").getByRole("link")).toHaveAttribute(
+        "href",
+        groupUrl,
+      );
+      const [copy] = await dbQuery<{ id: string }>(
+        `select e.id from event e join "user" u on u.id = e.user_id
+         where u.email = $1 and e.source = 'group' and e.title = 'Exam prep'`,
+        [email(U.b)],
+      );
+      expect((await b.goto(`/calendar/event/${copy?.id}`))?.status()).toBe(404);
+      await b.goto(groupUrl);
+      await expect(
+        b.getByRole("listitem", { name: "Session Exam prep" }).getByText("Edit"),
+      ).toHaveCount(0);
+
+      // A moves it; B's calendar follows.
+      await a.goto(groupUrl);
+      await a.getByRole("listitem", { name: "Session Exam prep" }).locator("summary").click();
+      const edit = a.getByRole("form", { name: "Edit session Exam prep" });
+      await edit.getByLabel("Start").fill("19:00");
+      await edit.getByRole("button", { name: "Save session" }).click();
+      await expect(a.getByRole("listitem", { name: "Session Exam prep" })).toContainText(
+        "19:00–20:00",
+      );
+      await b.goto(`/calendar?date=${day}`);
+      await expect(calendarItem(b, "Exam prep")).toContainText("19:00–20:00");
+
+      // A deletes a session: it leaves every member's calendar.
+      await addSession("Extra session", "08:00", "09:00");
+      await b.reload();
+      await expect(calendarItem(b, "Extra session")).toBeVisible();
+      a.once("dialog", (d) => d.accept());
+      await a.getByRole("button", { name: "Delete session Extra session" }).click();
+      await expect(a.getByRole("listitem", { name: "Session Extra session" })).toHaveCount(0);
+      await b.reload();
+      await expect(calendarItem(b, "Extra session")).toHaveCount(0);
+      await a.goto(`/calendar?date=${day}`);
+      await expect(calendarItem(a, "Extra session")).toHaveCount(0);
+      await expect(calendarItem(a, "Exam prep")).toBeVisible();
+
+      // B leaves: the session is gone from B's calendar, and so is the group.
+      await b.goto(groupUrl);
+      b.once("dialog", (d) => d.accept());
+      await b.getByRole("button", { name: "Leave group" }).click();
+      await expect(b).toHaveURL(/\/community\/groups$/);
+      await b.goto(`/calendar?date=${day}`);
+      await expect(calendarItem(b, "Exam prep")).toHaveCount(0);
+      expect((await b.goto(boardUrl))?.status()).toBe(404);
+      expect((await b.request.get(`/api/community/posts/${postId}`)).status()).toBe(404);
     });
   });

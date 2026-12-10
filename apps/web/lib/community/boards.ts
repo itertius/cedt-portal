@@ -36,6 +36,7 @@ export async function listBoards() {
       })
       .from(board)
       .leftJoin(post, eq(post.boardId, board.id))
+      .where(isNull(board.groupId))
       .groupBy(board.id);
   let rows = await query();
   if (rows.length < SEED_BOARDS.length) {
@@ -46,9 +47,22 @@ export async function listBoards() {
   return rows.sort((a, b) => rank(a.slug) - rank(b.slug) || a.title.localeCompare(b.title));
 }
 
-export async function getBoard(slug: string) {
+/**
+ * Public boards, or a group board the viewer is a member of. To anyone else a group board does
+ * not exist. (`${board.groupId}` needs `board` in the query's FROM.)
+ */
+export const boardReadable = (viewer: Viewer) =>
+  sql`(${board.groupId} is null or exists (select 1 from group_member gm where gm.group_id = ${board.groupId} and gm.user_id = ${viewer.userId}))`;
+
+/** A board by slug, if the viewer may read it. */
+export async function getBoard(viewer: Viewer, slug: string) {
   const find = async () =>
-    (await getDb().select().from(board).where(eq(board.slug, slug)))[0] ?? null;
+    (
+      await getDb()
+        .select()
+        .from(board)
+        .where(and(eq(board.slug, slug), boardReadable(viewer)))
+    )[0] ?? null;
   const found = await find();
   if (found || !ORDER.includes(slug)) return found;
   await seedBoards();
