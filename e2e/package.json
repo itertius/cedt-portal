@@ -12,6 +12,6 @@
     "@playwright/test": "1.65.1",
     "@types/node": "^24.19.4",
     "postgres": "4.1.1",
-    "typescript": "^5.9.3"
+    "typescript": "^7.0.2"
   }
 }
