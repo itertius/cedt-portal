@@ -564,3 +564,37 @@ export const report = pgTable(
     index("report_open_idx").on(t.resolvedAt, t.createdAt),
   ],
 );
+
+/**
+ * In-hub notifications (no email). reply: someone commented on your post. moderation: a
+ * moderator acted on your item (`action`). auto_hidden: to moderators, an item hit the report
+ * threshold. The actor is stored as an id and joined to profile.displayName when read, so a
+ * rename or ban never leaves a stale name; moderators are never named.
+ */
+export const notificationKindEnum = pgEnum("notification_kind", [
+  "reply",
+  "moderation",
+  "auto_hidden",
+]);
+
+export const notification = pgTable(
+  "notification",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: notificationKindEnum("kind").notNull(),
+    actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
+    targetType: reportTargetEnum("target_type").notNull(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => post.id, { onDelete: "cascade" }),
+    commentId: uuid("comment_id").references(() => comment.id, { onDelete: "cascade" }),
+    action: modActionEnum("action"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+  },
+  // The nav counts unread on every page render.
+  (t) => [index("notification_user_read_idx").on(t.userId, t.readAt)],
+);
