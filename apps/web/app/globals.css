@@ -471,3 +471,11 @@ a {
 details summary {
   cursor: pointer;
 }
+
+/* Community: a disabled composer (banned users) keeps the form layout. */
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}

@@ -447,3 +447,120 @@ export const aiUsage = pgTable(
   },
   (t) => [index("ai_usage_user_created_idx").on(t.userId, t.createdAt)],
 );
+
+// ---- Community (Phase 5) --------------------------------------------------------
+// Other students only ever see profile.displayName: never user.name, user.email or a student ID.
+
+/**
+ * A user's community identity. Created on /community/welcome (name + accepted rules).
+ * `displayKey` is the normalized, lowercased name (case-insensitive uniqueness).
+ * `studentKey` is the 10-digit student ID when known: one profile per student, so reports count
+ * people and bans stick across logins. Never rendered.
+ */
+export const profile = pgTable("profile", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  displayName: text("display_name").notNull(),
+  displayKey: text("display_key").notNull().unique(),
+  studentKey: text("student_key").unique(),
+  acceptedRulesAt: timestamp("accepted_rules_at", { withTimezone: true }).notNull(),
+  bannedAt: timestamp("banned_at", { withTimezone: true }),
+  bannedBy: text("banned_by").references(() => user.id, { onDelete: "set null" }),
+  bannedReason: text("banned_reason"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Public boards (seeded on first visit, see lib/community/boards.ts). */
+export const board = pgTable("board", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  title: text("title").notNull(),
+  description: text("description").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Why an item is hidden: 3 reports (auto), or a moderator's hide or delete. */
+export const hiddenReasonEnum = pgEnum("hidden_reason", ["reports", "moderator"]);
+
+export const post = pgTable(
+  "post",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    boardId: uuid("board_id")
+      .notNull()
+      .references(() => board.id, { onDelete: "cascade" }),
+    authorId: text("author_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    hiddenAt: timestamp("hidden_at", { withTimezone: true }),
+    hiddenReason: hiddenReasonEnum("hidden_reason"),
+    /** Author delete clears the body; a moderator delete keeps it (evidence) and hides it. */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("post_board_created_idx").on(t.boardId, t.createdAt),
+    index("post_author_created_idx").on(t.authorId, t.createdAt),
+  ],
+);
+
+export const comment = pgTable(
+  "comment",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => post.id, { onDelete: "cascade" }),
+    authorId: text("author_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    hiddenAt: timestamp("hidden_at", { withTimezone: true }),
+    hiddenReason: hiddenReasonEnum("hidden_reason"),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("comment_post_created_idx").on(t.postId, t.createdAt),
+    index("comment_author_created_idx").on(t.authorId, t.createdAt),
+  ],
+);
+
+export const reportTargetEnum = pgEnum("report_target", ["post", "comment"]);
+export const reportReasonEnum = pgEnum("report_reason", [
+  "spam",
+  "harassment",
+  "personal_info",
+  "off_topic",
+  "other",
+]);
+export const modActionEnum = pgEnum("mod_action", ["restore", "hide", "delete"]);
+
+/** One report per reporter per item. Reporters are never shown to anyone. */
+export const report = pgTable(
+  "report",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    targetType: reportTargetEnum("target_type").notNull(),
+    targetId: uuid("target_id").notNull(),
+    reporterId: text("reporter_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    reason: reportReasonEnum("reason").notNull(),
+    details: text("details"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolvedBy: text("resolved_by").references(() => user.id, { onDelete: "set null" }),
+    action: modActionEnum("action"),
+  },
+  (t) => [
+    uniqueIndex("report_target_reporter_idx").on(t.targetType, t.targetId, t.reporterId),
+    index("report_reporter_created_idx").on(t.reporterId, t.createdAt),
+    index("report_open_idx").on(t.resolvedAt, t.createdAt),
+  ],
+);

@@ -15,9 +15,9 @@ describe("mapMcvProfile", () => {
 
   it("maps the legacy get/user/info shape", () => {
     const info = mapMcvProfile({
-      data: { student: { id: "6530000021", firstname_th: "สมชาย", lastname_th: "ใจดี" } },
+      data: { student: { id: "6900000005", firstname_th: "สมชาย", lastname_th: "ใจดี" } },
     });
-    expect(info?.id).toBe("6530000021");
+    expect(info?.id).toBe("6900000005");
     expect(info?.name).toBe("สมชาย ใจดี");
   });
 

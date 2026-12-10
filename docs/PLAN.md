@@ -44,7 +44,7 @@ Rules:
 - **Jobs**: one `/api/cron/sync` route called by Vercel Cron (phase 1). On self-host, a system cron or a `worker` container calls the same route. An `sync_jobs` table handles locking and retry.
 - **Realtime (community)**: Postgres LISTEN/NOTIFY through SSE on self-host. Phase 1 uses polling, or the Supabase Realtime/Pusher free tier behind an interface.
 - **AI**: Anthropic TypeScript SDK (`@anthropic-ai/sdk`), model `claude-opus-5-5`, adaptive thinking, effort `low` for chat and `medium` for planning, streaming, server-side `fallbacks: "default"`. Tool loop uses SDK Tool Runner (`client.beta.messages.toolRunner` + `betaZodTool`) because every tool is a call into our own DB/APIs and must run inside the request. (Alternative: Managed Agents, where Anthropic hosts the loop. It is beta and bills runtime. Not needed now.)
-- **Extension**: Chrome MV3 (Plasmo or WXT), content scripts per platform, token-auth to hub API.
+- **Extension**: plain Chrome MV3 (no framework or bundler: `apps/extension` is hand-written JS), content scripts per platform, token-auth to hub API.
 - **Infra**:
   - Phase 1: Vercel (app) + Neon (DB) + Cloudflare (DNS for the domain, R2 for file uploads).
   - Later: `docker-compose` (app, worker, postgres, caddy) on the Solution Club server.

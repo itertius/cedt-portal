@@ -3,7 +3,7 @@ import { eq, inArray } from "@cedt-hub/db/orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getDb } from "../db";
 import { confirmAction, dismissAction, proposeAction } from "./actions";
-import { generateBriefing } from "./briefing";
+import { briefingUserIds, generateBriefing } from "./briefing";
 import { buildTools } from "./tools";
 import { overCap } from "./usage";
 
@@ -19,7 +19,8 @@ run("assistant actions and usage (database)", () => {
     await db()
       .insert(schema.user)
       .values([
-        { id: me, name: "Me", email: `${me}@mcv.invalid` },
+        // Verified, like a Google or CUNET login: AI gates match only verified emails.
+        { id: me, name: "Me", email: `${me}@example.com`, emailVerified: true },
         { id: other, name: "Other", email: `${other}@mcv.invalid` },
       ]);
   });
@@ -116,6 +117,7 @@ run("assistant actions and usage (database)", () => {
 
   it("a second turn while one is in flight is refused, not interleaved", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "test");
+    vi.stubEnv("AI_ALLOWED_EMAILS", `${me}@example.com`);
     vi.resetModules();
     try {
       const { runChat } = await import("./chat");
@@ -128,6 +130,37 @@ run("assistant actions and usage (database)", () => {
       await db()
         .delete(schema.appState)
         .where(eq(schema.appState.key, `ai-turn:${me}`));
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
+  it("AI_ALLOWED_EMAILS fails closed: empty or unverified means no AI and no model call", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "test");
+    vi.resetModules();
+    const { anthropic } = await import("./client");
+    const create = vi.spyOn(anthropic().beta.messages, "create");
+    const toolRunner = vi.spyOn(anthropic().beta.messages, "toolRunner");
+    try {
+      const { runChat } = await import("./chat");
+      await db()
+        .insert(schema.aiMessage)
+        .values({ userId: me, role: "user", content: [{ type: "text", text: "hi" }] });
+      for (const allowed of ["", `${other}@mcv.invalid, @example.org`]) {
+        vi.stubEnv("AI_ALLOWED_EMAILS", allowed);
+        expect(await runChat(me, "hi")).toEqual({ status: "disabled" });
+        expect(await runChat(other, "hi")).toEqual({ status: "disabled" });
+        expect(await briefingUserIds()).not.toContain(me);
+      }
+      // `other` is listed but its (MCV) email is unverified: still refused.
+      vi.stubEnv("AI_ALLOWED_EMAILS", `${other}@mcv.invalid`);
+      expect(await runChat(other, "hi")).toEqual({ status: "disabled" });
+      vi.stubEnv("AI_ALLOWED_EMAILS", `${me}@example.com`);
+      expect(await briefingUserIds()).toContain(me);
+      expect(create).not.toHaveBeenCalled();
+      expect(toolRunner).not.toHaveBeenCalled();
+    } finally {
+      await db().delete(schema.aiMessage).where(eq(schema.aiMessage.userId, me));
       vi.unstubAllEnvs();
       vi.resetModules();
     }

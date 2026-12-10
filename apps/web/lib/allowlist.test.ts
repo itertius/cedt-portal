@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isEmailAllowed, parseAllowlist } from "./allowlist";
+import { isEmailAllowed, parseAllowlist, verifiedEmailAllowed } from "./allowlist";
 
 describe("Google sign-up allowlist", () => {
   const list = parseAllowlist(" Me@Gmail.com, friend@example.com\n@student.chula.ac.th  junk ");
@@ -23,5 +23,21 @@ describe("Google sign-up allowlist", () => {
     expect(isEmailAllowed(null, list)).toBe(false);
     expect(isEmailAllowed("not-an-email", list)).toBe(false);
     expect(isEmailAllowed("me@gmail.com", [])).toBe(false);
+  });
+});
+
+describe("verified-email gates (AI_ALLOWED_EMAILS, MODERATOR_EMAILS)", () => {
+  const me = { email: "me@gmail.com", emailVerified: true };
+
+  it("fail closed when the list is empty or missing", () => {
+    expect(verifiedEmailAllowed(me, "")).toBe(false);
+    expect(verifiedEmailAllowed(me, undefined)).toBe(false);
+    expect(verifiedEmailAllowed(null, "me@gmail.com")).toBe(false);
+  });
+
+  it("match only verified emails", () => {
+    expect(verifiedEmailAllowed(me, "me@gmail.com")).toBe(true);
+    expect(verifiedEmailAllowed({ ...me, emailVerified: false }, "me@gmail.com")).toBe(false);
+    expect(verifiedEmailAllowed({ email: "x@mcv.invalid" }, "x@mcv.invalid")).toBe(false);
   });
 });

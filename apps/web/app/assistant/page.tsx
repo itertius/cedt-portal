@@ -9,6 +9,7 @@ import {
 } from "@/lib/ai/actions";
 import { loadMessages, toTurns } from "@/lib/ai/chat";
 import { aiEnabled } from "@/lib/ai/client";
+import { aiAllowed } from "@/lib/ai/gate";
 import { formatUsd, isOverCap, monthlyCapUsd, monthSpend } from "@/lib/ai/usage";
 import { getSession } from "@/lib/auth";
 import { dateKeyOf, formatDayKey, timeOf } from "@/lib/calendar/time";
@@ -60,14 +61,18 @@ export default async function AssistantPage({
   const userId = session.user.id;
   const { q } = await searchParams;
 
-  if (!aiEnabled) {
+  if (!aiEnabled || !aiAllowed(session.user)) {
     return (
       <main className="shell wide">
         <Nav active="/assistant" />
         <header className="cal-header">
           <h1>Assistant</h1>
         </header>
-        <p className="meta">AI is not set up on this deployment.</p>
+        <p className="meta">
+          {aiEnabled
+            ? "The assistant is unavailable for your account."
+            : "AI is not set up on this deployment."}
+        </p>
       </main>
     );
   }
