@@ -8,6 +8,7 @@ const talentPort = Number(process.env.E2E_TALENT_PORT ?? 4330);
 const graderPort = Number(process.env.E2E_GRADER_PORT ?? 4340);
 const internPort = Number(process.env.E2E_INTERN_PORT ?? 4350);
 const cedtIdpPort = Number(process.env.E2E_CEDT_IDP_PORT ?? 4360);
+const anthropicPort = Number(process.env.E2E_ANTHROPIC_PORT ?? 4370);
 const databaseURL = process.env.DATABASE_URL ?? "postgres://cedt@localhost:5433/cedt_hub";
 
 export const E2E = {
@@ -18,6 +19,7 @@ export const E2E = {
   graderPort,
   internPort,
   cedtIdpPort,
+  anthropicPort,
   baseURL: `http://localhost:${appPort}`,
   mcvURL: `http://localhost:${mcvPort}`,
   googleURL: `http://localhost:${googlePort}`,
@@ -25,6 +27,9 @@ export const E2E = {
   graderURL: `http://localhost:${graderPort}`,
   internURL: `http://localhost:${internPort}`,
   cedtIdpURL: `http://localhost:${cedtIdpPort}`,
+  anthropicURL: `http://localhost:${anthropicPort}`,
+  /** Monthly AI cap per user; the cap test seeds usage above it. */
+  aiCapUsd: 5,
   databaseURL,
   cronSecret: "e2e-cron-secret",
   /** The mock MCV's CUNET fixture login (a local mock value, not a real credential). */
@@ -54,5 +59,9 @@ export const E2E = {
     CEDT_IDP_BASE_URL: `http://localhost:${cedtIdpPort}`,
     CEDT_IDP_CLIENT_ID: "e2e-cedt",
     CEDT_IDP_CLIENT_SECRET: "e2e-cedt",
+    // Never the real API: scripts/mock-anthropic.mjs serves scripted replies.
+    ANTHROPIC_BASE_URL: `http://localhost:${anthropicPort}`,
+    ANTHROPIC_API_KEY: "e2e",
+    AI_MONTHLY_CAP_USD: "5",
   } as Record<string, string>,
 };

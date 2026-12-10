@@ -2,6 +2,8 @@ import { PLATFORMS } from "@cedt-hub/connectors";
 import { GRADER_HOME, graderProblemUrl } from "@cedt-hub/connectors/grader";
 import { TALENT_HOME } from "@cedt-hub/connectors/talent";
 import Link from "next/link";
+import type { Briefing } from "@/lib/ai/briefing";
+import { formatDayKey, todayKey } from "@/lib/calendar/time";
 import type { getDashboard } from "@/lib/dashboard";
 import { formatDue, relative } from "@/lib/format";
 import { SyncButton, TaskCheckbox } from "./dashboard-client";
@@ -64,7 +66,36 @@ function TaskList({
   );
 }
 
-export function Dashboard({ name, data }: { name: string; data: Data }) {
+function BriefingCard({ briefing, now }: { briefing: Briefing | null; now: Date }) {
+  const today = todayKey(now);
+  return (
+    <section className="card" aria-labelledby="briefing-h">
+      <h2 id="briefing-h">
+        Today's briefing <span className="muted">{formatDayKey(today)}</span>
+      </h2>
+      {briefing?.date === today ? (
+        <p className="msg">{briefing.text}</p>
+      ) : (
+        <p className="muted">No briefing yet. It's written each morning.</p>
+      )}
+      <Link className="button small" href={`/assistant?q=${encodeURIComponent("Plan my week")}`}>
+        Plan my week
+      </Link>
+    </section>
+  );
+}
+
+export function Dashboard({
+  name,
+  data,
+  ai = false,
+  briefing = null,
+}: {
+  name: string;
+  data: Data;
+  ai?: boolean;
+  briefing?: Briefing | null;
+}) {
   const now = new Date();
   const { sync } = data;
   return (
@@ -83,6 +114,8 @@ export function Dashboard({ name, data }: { name: string; data: Data }) {
           <SyncButton />
         </p>
       </header>
+
+      {ai ? <BriefingCard briefing={briefing} now={now} /> : null}
 
       <TaskList title="Overdue" tasks={data.overdue} now={now} />
       <TaskList

@@ -76,6 +76,13 @@ export default defineConfig({
       // Also copies both streams to E2E.serverLog (emptied first), so a spec can check nothing
       // secret is logged. Two `tee -a` writers share the file safely; plain `tee` would clobber.
       command: `bash -c ': > "${E2E.serverLog}"; exec ./node_modules/.bin/next start -p ${E2E.appPort} > >(tee -a "${E2E.serverLog}") 2> >(tee -a "${E2E.serverLog}" >&2)'`,
+      command: "node ../apps/web/scripts/mock-anthropic.mjs",
+      port: E2E.anthropicPort,
+      reuseExistingServer: false,
+      env: { MOCK_ANTHROPIC_PORT: String(E2E.anthropicPort) },
+    },
+    {
+      command: `./node_modules/.bin/next start -p ${E2E.appPort}`,
       cwd: "../apps/web",
       url: `${E2E.baseURL}/api/health`,
       reuseExistingServer: false,
