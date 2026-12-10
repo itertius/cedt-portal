@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getDb } from "../db";
 import { isModerator, type Viewer } from "./access";
 import { getBoard, listPosts } from "./boards";
-import { createComment, createPost, editComment, getThread } from "./content";
+import { createComment, createPost, deletePost, editComment, getThread } from "./content";
 import { moderate, moderationQueue, reportItem, setBan } from "./moderation";
 import { createProfile } from "./profile";
 
@@ -22,9 +22,20 @@ run("community rules (database)", () => {
     await db()
       .insert(schema.user)
       .values(ids.map((id) => ({ id, name: `Real Name ${id}`, email: `${id}@example.com` })));
+    // CUNET logins: the account ID is the (synthetic) student ID behind the profile.
+    await db()
+      .insert(schema.account)
+      .values(
+        ids.map((id, i) => ({
+          id: `acc-${id}`,
+          accountId: `69000000${80 + i}`,
+          providerId: "cunet",
+          userId: id,
+        })),
+      );
     for (const id of ids) {
       const r = await createProfile(
-        { id, email: `${id}@example.com` },
+        { id },
         { displayName: `n${id.split("-")[1]}${tag}`.slice(0, 24), accept: true },
       );
       expect(r).toEqual({ ok: true });
@@ -36,14 +47,31 @@ run("community rules (database)", () => {
   });
 
   it("profiles: rules must be accepted, names are unique case-insensitively, one per student ID", async () => {
+    const extra = ["x", "y", "m", "u"].map((k) => `cm-${k}-${tag}`);
     await db()
       .insert(schema.user)
       .values([
-        { id: `cm-x-${tag}`, name: "X", email: "6900000098@student.chula.ac.th" },
+        {
+          id: `cm-x-${tag}`,
+          name: "X",
+          email: "6900000098@student.chula.ac.th",
+          emailVerified: true,
+        },
         { id: `cm-y-${tag}`, name: "Y", email: `cm-y-${tag}@example.com` },
+        { id: `cm-m-${tag}`, name: "M", email: `mcv-${tag}@mcv.invalid` },
+        { id: `cm-u-${tag}`, name: "U", email: "6900000097@student.chula.ac.th" },
       ]);
+    // Y is the same student as X on another login (CUNET proves the ID).
+    await db()
+      .insert(schema.account)
+      .values({
+        id: `acc-cm-y-${tag}`,
+        accountId: "6900000098",
+        providerId: "cunet",
+        userId: `cm-y-${tag}`,
+      });
     try {
-      const x = { id: `cm-x-${tag}`, email: "6900000098@student.chula.ac.th" };
+      const x = { id: `cm-x-${tag}` };
       expect(await createProfile(x, { displayName: `Fresh${tag}` })).toMatchObject({
         ok: false,
         status: 400,
@@ -65,15 +93,19 @@ run("community rules (database)", () => {
       expect(p?.studentKey).toBe("6900000098");
       // A second login of the same student (same ID, other account) gets no second profile.
       expect(
-        await createProfile(
-          { id: `cm-y-${tag}`, email: "6900000098@student.chula.ac.th" },
-          { displayName: `Other${tag}`, accept: true },
-        ),
+        await createProfile({ id: `cm-y-${tag}` }, { displayName: `Other${tag}`, accept: true }),
       ).toMatchObject({ ok: false, status: 409 });
+      // No proven student ID (MCV placeholder, unverified student email): no profile at all.
+      for (const id of [`cm-m-${tag}`, `cm-u-${tag}`]) {
+        expect(
+          await createProfile(
+            { id },
+            { displayName: `Nokey${id.slice(3, 4)}${tag}`, accept: true },
+          ),
+        ).toMatchObject({ ok: false, status: 403 });
+      }
     } finally {
-      await db()
-        .delete(schema.user)
-        .where(inArray(schema.user.id, [`cm-x-${tag}`, `cm-y-${tag}`]));
+      await db().delete(schema.user).where(inArray(schema.user.id, extra));
     }
   });
 
@@ -135,6 +167,20 @@ run("community rules (database)", () => {
     expect(row?.deletedAt).not.toBeNull();
     expect(await getThread(viewer(e), p.id)).toBeNull();
     expect((await listPosts(viewer(e), board)).some((x) => x.id === p.id)).toBe(false);
+  });
+
+  it("restore never undoes the author's own delete, even after a moderator delete", async () => {
+    const p = await createPost(viewer(d), { board: "general", title: "Gone", body: "mine" });
+    if (!p.ok) throw new Error(p.error);
+    await reportItem(viewer(a), { targetType: "post", targetId: p.id, reason: "spam" });
+    expect(await deletePost(viewer(d), p.id)).toEqual({ ok: true });
+    const act = (action: string) =>
+      moderate(viewer(mod), { targetType: "post", targetId: p.id, action });
+    expect(await act("delete")).toEqual({ ok: true });
+    expect(await act("restore")).toEqual({ ok: true });
+    const [row] = await db().select().from(schema.post).where(eq(schema.post.id, p.id));
+    expect(row?.deletedAt).not.toBeNull();
+    expect(await getThread(viewer(e), p.id)).toBeNull();
   });
 
   it("a banned user reads but every write is refused and creates no row", async () => {

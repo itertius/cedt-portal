@@ -1,23 +1,44 @@
 import "server-only";
 import { schema } from "@cedt-hub/db";
-import { eq } from "@cedt-hub/db/orm";
+import { and, eq } from "@cedt-hub/db/orm";
+import { CUNET_PROVIDER_ID } from "../auth/cunet";
 import { getDb } from "../db";
 import { fail, type Result } from "./access";
 import { studentKeyFromEmail, validateDisplayName } from "./names";
 
-const { profile } = schema;
+const { account, profile, user: userTable } = schema;
+
+/**
+ * The student ID behind a login: the CUNET account ID (proven by CU-SSO), else a verified
+ * `<id>@student.chula.ac.th` email. MCV and CEDT logins have neither, so they get null.
+ */
+async function studentKeyOf(userId: string): Promise<string | null> {
+  const [cunet] = await getDb()
+    .select({ id: account.accountId })
+    .from(account)
+    .where(and(eq(account.userId, userId), eq(account.providerId, CUNET_PROVIDER_ID)));
+  if (cunet) return cunet.id;
+  const [u] = await getDb()
+    .select({ email: userTable.email, verified: userTable.emailVerified })
+    .from(userTable)
+    .where(eq(userTable.id, userId));
+  return u?.verified ? studentKeyFromEmail(u.email) : null;
+}
 
 /**
  * Join the community: pick a display name and accept the rules. The name is fixed afterwards
  * (only the owner renames, by hand). One profile per student ID across logins.
  */
 export async function createProfile(
-  user: { id: string; email: string },
+  user: { id: string },
   input: { displayName?: unknown; accept?: unknown },
 ): Promise<Result> {
   if (input.accept !== true) return fail(400, "Accept the community rules to join.");
   const name = validateDisplayName(input.displayName);
   if (!name.ok) return fail(400, name.error);
+  // One profile per student, so bans and report counts follow the person, not the login.
+  const studentKey = await studentKeyOf(user.id);
+  if (!studentKey) return fail(403, "Log in with CUNET to join the community.");
   try {
     const rows = await getDb()
       .insert(profile)
@@ -25,7 +46,7 @@ export async function createProfile(
         userId: user.id,
         displayName: name.name,
         displayKey: name.key,
-        studentKey: studentKeyFromEmail(user.email),
+        studentKey,
         acceptedRulesAt: new Date(),
       })
       .onConflictDoNothing({ target: profile.userId })
