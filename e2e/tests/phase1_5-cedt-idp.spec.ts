@@ -64,7 +64,7 @@ test.describe("Phase 1.5 · Log in with CEDT", () => {
   }) => {
     await setIdpUser(request, {
       userId: "cedt-u-002",
-      studentId: "6630000021",
+      studentId: "6900000001",
       firstNameEn: "Test",
       lastNameEn: "Student",
     });

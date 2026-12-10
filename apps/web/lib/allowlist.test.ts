@@ -14,7 +14,7 @@ describe("Google sign-up allowlist", () => {
   });
 
   it("matches whole domains, but not look-alike domains", () => {
-    expect(isEmailAllowed("6630000021@student.chula.ac.th", list)).toBe(true);
+    expect(isEmailAllowed("6900000001@student.chula.ac.th", list)).toBe(true);
     expect(isEmailAllowed("x@evil-student.chula.ac.th", list)).toBe(false);
     expect(isEmailAllowed("x@student.chula.ac.th.evil.com", list)).toBe(false);
   });
