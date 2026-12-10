@@ -1,0 +1,100 @@
+import { schema } from "@cedt-hub/db";
+import { eq, inArray } from "@cedt-hub/db/orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { getDb } from "../db";
+import { confirmAction, dismissAction, proposeAction } from "./actions";
+import { generateBriefing } from "./briefing";
+import { buildTools } from "./tools";
+import { overCap } from "./usage";
+
+const run = process.env.DATABASE_URL ? describe : describe.skip;
+
+run("assistant actions and usage (database)", () => {
+  const me = `ai-me-${Date.now()}`;
+  const other = `ai-other-${Date.now()}`;
+  const turn = "00000000-0000-4000-8000-000000000001";
+  const db = () => getDb();
+
+  beforeAll(async () => {
+    await db()
+      .insert(schema.user)
+      .values([
+        { id: me, name: "Me", email: `${me}@mcv.invalid` },
+        { id: other, name: "Other", email: `${other}@mcv.invalid` },
+      ]);
+  });
+  afterAll(async () => {
+    await db()
+      .delete(schema.user)
+      .where(inArray(schema.user.id, [me, other]));
+  });
+
+  it("only the owner can confirm, and only once", async () => {
+    const id = await proposeAction(me, turn, "event", {
+      title: "HW3 study",
+      date: "2026-12-14",
+      start: "19:00",
+      end: "21:00",
+    });
+    expect(await confirmAction(other, id)).toEqual({ ok: false });
+    expect(await dismissAction(other, id)).toBe(false);
+
+    const first = await confirmAction(me, id);
+    expect(first).toMatchObject({ ok: true, kind: "event" });
+    expect(await confirmAction(me, id)).toEqual({ ok: false });
+    expect(await dismissAction(me, id)).toBe(false);
+
+    const events = await db().select().from(schema.event).where(eq(schema.event.userId, me));
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ title: "HW3 study", source: "hub" });
+    const [action] = await db().select().from(schema.aiAction).where(eq(schema.aiAction.id, id));
+    expect(action).toMatchObject({ status: "done", resultId: events[0]?.id });
+  });
+
+  it("parallel confirms create one event", async () => {
+    const id = await proposeAction(me, turn, "event", {
+      title: "Race",
+      date: "2026-12-15",
+      allDay: true,
+    });
+    const results = await Promise.all([confirmAction(me, id), confirmAction(me, id)]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    const races = await db().select().from(schema.event).where(eq(schema.event.title, "Race"));
+    expect(races).toHaveLength(1);
+  });
+
+  it("a confirmed task is a hub task; a dismissed action creates nothing", async () => {
+    const t = await proposeAction(me, turn, "task", { title: "Read ch.4", dueDate: "2026-12-16" });
+    expect(await confirmAction(me, t)).toMatchObject({ ok: true, kind: "task" });
+    const [task] = await db().select().from(schema.task).where(eq(schema.task.userId, me));
+    expect(task).toMatchObject({ title: "Read ch.4", source: "hub" });
+
+    const d = await proposeAction(me, turn, "task", { title: "Nope", dueDate: "2026-12-16" });
+    expect(await dismissAction(me, d)).toBe(true);
+    expect(await confirmAction(me, d)).toEqual({ ok: false });
+    const tasks = await db().select().from(schema.task).where(eq(schema.task.userId, me));
+    expect(tasks).toHaveLength(1);
+  });
+
+  it("tools read only the closure user's data", async () => {
+    await db()
+      .insert(schema.note)
+      .values([
+        { userId: me, title: "แคลคูลัส", body: "การอินทิเกรตแบบแยกส่วน" },
+        { userId: other, title: "secret", body: "การอินทิเกรต other" },
+      ]);
+    const search = buildTools(me, turn, []).find((t) => t.name === "search_notes");
+    const out = String(await search?.run({ query: "อินทิเกรต" } as never));
+    expect(out).toContain("การอินทิเกรตแบบแยกส่วน");
+    expect(out).not.toContain("other");
+  });
+
+  it("over the cap: overCap is true and the briefing skips before any API call", async () => {
+    await db()
+      .insert(schema.aiUsage)
+      .values({ userId: other, kind: "chat", model: "claude-opus-5-5", costMicros: 999_000_000 });
+    expect(await overCap(other)).toBe(true);
+    expect(await overCap(me)).toBe(false);
+    expect(await generateBriefing(other)).toBe("skipped");
+  });
+});
