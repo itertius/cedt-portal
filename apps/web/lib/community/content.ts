@@ -14,11 +14,10 @@ import {
   writeGate,
 } from "./access";
 import { getBoard, visibleTo } from "./boards";
+import { notifyReply } from "./notifications";
 
 const { board, comment, post, profile, report } = schema;
 const HOUR = 3_600_000;
-
-// Write points below are where PR C adds notify() calls (replies, moderation results).
 
 export async function createPost(
   viewer: Viewer,
@@ -111,7 +110,9 @@ export async function createComment(
     .insert(comment)
     .values({ postId: p.id, authorId: viewer.userId, body })
     .returning({ id: comment.id });
-  return { ok: true, id: row?.id as string };
+  const id = row?.id as string;
+  await notifyReply(p.authorId, viewer.userId, p.id, id);
+  return { ok: true, id };
 }
 
 export async function editComment(
