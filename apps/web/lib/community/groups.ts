@@ -61,6 +61,7 @@ export async function createGroup(
       .where(and(eq(course.id, input.courseId), eq(course.userId, viewer.userId)));
     if (!label) return fail(400, "Pick one of your courses.");
   }
+  // shortcut: caps groups owned now, not creations; deleting one frees a slot.
   const [owned] = await db
     .select({ n: count() })
     .from(studyGroup)
@@ -158,6 +159,8 @@ export async function getGroup(viewer: Viewer, groupId: unknown) {
 /** Owner: revoke every earlier invite link. */
 export async function rotateInvite(viewer: Viewer, groupId: unknown): Promise<Result> {
   if ((await roleIn(viewer, groupId)) !== "owner") return notFound();
+  const gate = await writeGate(viewer.userId);
+  if (gate) return gate;
   await getDb()
     .update(studyGroup)
     .set({ inviteVersion: sql`${studyGroup.inviteVersion} + 1` })
@@ -192,7 +195,7 @@ export async function joinGroup(
   return { ok: true, id: g.id };
 }
 
-/** Members leave; the owner deletes the group instead. */
+/** Members leave; the owner deletes the group instead. Not ban-gated, so a banned user can leave. */
 export async function leaveGroup(viewer: Viewer, groupId: unknown): Promise<Result> {
   const role = await roleIn(viewer, groupId);
   if (!role) return notFound();
@@ -208,6 +211,8 @@ export async function leaveGroup(viewer: Viewer, groupId: unknown): Promise<Resu
 /** Owner: delete the group, its board, posts, sessions and every member's copies. */
 export async function deleteGroup(viewer: Viewer, groupId: unknown): Promise<Result> {
   if ((await roleIn(viewer, groupId)) !== "owner") return notFound();
+  const gate = await writeGate(viewer.userId);
+  if (gate) return gate;
   await getDb()
     .delete(studyGroup)
     .where(eq(studyGroup.id, groupId as string));
@@ -242,6 +247,8 @@ export async function createSession(
   const s = parseSession(input);
   if ("ok" in s) return s;
   const db = getDb();
+  // shortcut: counts live sessions only, so deleting one frees a slot and updates are uncapped;
+  // add a per-user creation counter if create/delete loops show up.
   const [made] = await db
     .select({ n: count() })
     .from(groupSession)
@@ -298,6 +305,8 @@ export async function deleteSession(
 ): Promise<Result> {
   const s = await editableSession(viewer, groupId, sessionId);
   if (!s) return notFound();
+  const gate = await writeGate(viewer.userId);
+  if (gate) return gate;
   await getDb().delete(groupSession).where(eq(groupSession.id, s.id));
   await syncGroupCopies(groupId as string);
   return { ok: true };

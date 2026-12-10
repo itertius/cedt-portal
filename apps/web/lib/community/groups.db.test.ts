@@ -5,12 +5,21 @@ import { updateEvent } from "../calendar/events";
 import { getDb } from "../db";
 import type { Viewer } from "./access";
 import { getBoard, listBoards, listPosts } from "./boards";
-import { createComment, createPost, getThread } from "./content";
+import {
+  createComment,
+  createPost,
+  deleteComment,
+  deletePost,
+  editComment,
+  editPost,
+  getThread,
+} from "./content";
 import {
   createGroup,
   createSession,
   deleteGroup,
   deleteSession,
+  GROUP_LIMITS,
   getGroup,
   joinGroup,
   leaveGroup,
@@ -18,7 +27,7 @@ import {
   rotateInvite,
   updateSession,
 } from "./groups";
-import { reportItem, setBan } from "./moderation";
+import { moderate, reportItem, setBan } from "./moderation";
 import { createProfile } from "./profile";
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -48,7 +57,7 @@ run("study groups (database)", () => {
       .insert(schema.user)
       .values(ids.map((id) => ({ id, name: `Real Name ${id}`, email: `${id}@example.com` })));
     // CUNET logins: the account ID is the (synthetic) student ID behind the profile.
-    await getDb()
+    await db()
       .insert(schema.account)
       .values(
         ids.map((id, i) => ({
@@ -137,6 +146,11 @@ run("study groups (database)", () => {
     expect((await getThread(viewer(mod), postId))?.post.title).toBe("Secret");
     expect(await getBoard(viewer(mod), `group-${groupId}`)).toBeNull();
     expect(await getGroup(viewer(mod), groupId)).toBeNull();
+    // Once the report is resolved, the moderator's access ends.
+    expect(
+      await moderate(viewer(mod), { targetType: "post", targetId: postId, action: "restore" }),
+    ).toEqual({ ok: true });
+    expect(await getThread(viewer(mod), postId)).toBeNull();
     const members = (await getGroup(viewer(b), groupId))?.members.map((m) => m.name);
     expect(members).toHaveLength(2);
     expect(JSON.stringify(await getGroup(viewer(b), groupId))).not.toMatch(/Real Name|@|gr-/);
@@ -181,8 +195,25 @@ run("study groups (database)", () => {
     expect(await copies(b)).toHaveLength(1);
 
     expect(await leaveGroup(viewer(a), groupId)).toMatchObject({ status: 400 }); // owner
+    const bPost = await createPost(viewer(b), {
+      board: `group-${groupId}`,
+      title: "B's",
+      body: "b",
+    });
+    const bComment = await createComment(viewer(b), postId, { body: "b" });
+    const bPostId = (bPost as { id: string }).id;
+    const bCommentId = (bComment as { id: string }).id;
     expect(await leaveGroup(viewer(b), groupId)).toEqual({ ok: true });
     expect(await copies(b)).toHaveLength(0);
+    // A former member can't rewrite or delete what members still read.
+    expect(await editPost(viewer(b), bPostId, { title: "x", body: "x" })).toMatchObject({
+      status: 404,
+    });
+    expect(await editComment(viewer(b), bCommentId, { body: "x" })).toMatchObject({
+      status: 404,
+    });
+    expect(await deletePost(viewer(b), bPostId)).toMatchObject({ status: 404 });
+    expect(await deleteComment(viewer(b), bCommentId)).toMatchObject({ status: 404 });
     expect(await copies(a)).toHaveLength(1);
     // A former member can no longer change the session they created.
     expect(await deleteSession(viewer(b), groupId, sessionId)).toMatchObject({ status: 404 });
@@ -194,6 +225,44 @@ run("study groups (database)", () => {
 
     expect(await deleteSession(viewer(a), groupId, sessionId)).toEqual({ ok: true });
     for (const u of [a, b]) expect(await copies(u)).toHaveLength(0);
+  });
+
+  it("a banned owner can't delete the group, its sessions or rotate the invite", async () => {
+    const s = await createSession(viewer(a), groupId, session);
+    const sessionId = (s as { id: string }).id;
+    expect(await setBan(viewer(mod), { name: `ga${tag}` }, true)).toEqual({ ok: true });
+    expect(await rotateInvite(viewer(a), groupId)).toMatchObject({ status: 403 });
+    expect(await deleteSession(viewer(a), groupId, sessionId)).toMatchObject({ status: 403 });
+    expect(await deleteGroup(viewer(a), groupId)).toMatchObject({ status: 403 });
+    expect(await getGroup(viewer(a), groupId)).not.toBeNull();
+    expect(await setBan(viewer(mod), { name: `ga${tag}` }, false)).toEqual({ ok: true });
+    expect(await deleteSession(viewer(a), groupId, sessionId)).toEqual({ ok: true });
+  });
+
+  it("caps sessions per member per day and groups per owner", async () => {
+    const r = await createGroup(viewer(c), { name: "C's" });
+    const cGroup = (r as { id: string }).id;
+    await db()
+      .insert(schema.groupSession)
+      .values(
+        Array.from({ length: GROUP_LIMITS.sessionsPerDay }, (_, i) => ({
+          groupId: cGroup,
+          title: `Filler ${i}`,
+          startsAt: new Date("2030-02-01T10:00:00Z"),
+          endsAt: new Date("2030-02-01T11:00:00Z"),
+          createdBy: c,
+        })),
+      );
+    expect(await createSession(viewer(c), cGroup, session)).toMatchObject({ status: 429 });
+    await db()
+      .insert(schema.studyGroup)
+      .values(
+        Array.from({ length: GROUP_LIMITS.ownedGroups - 1 }, (_, i) => ({
+          name: `Filler ${i}`,
+          ownerId: c,
+        })),
+      );
+    expect(await createGroup(viewer(c), { name: "One too many" })).toMatchObject({ status: 429 });
   });
 
   it("deleting the group removes its board, posts and every copy", async () => {
