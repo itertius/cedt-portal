@@ -6,7 +6,7 @@ const DEFAULT_PORTAL = "https://cedtintern.cp.eng.chula.ac.th";
 const RESEND_AFTER_MS = 6 * 60 * 60 * 1000; // re-send an unchanged cookie at most every 6 h
 const PAIR_TIMEOUT_MS = 10 * 60 * 1000;
 const INGEST_RESEND_MS = 10 * 60 * 1000; // an unchanged payload is sent at most every 10 min
-const INGEST_MAX_CHARS = 256 * 1024;
+const INGEST_MAX_BYTES = 256 * 1024; // the hub's cap, in UTF-8 bytes (Thai is 3 per char)
 
 /**
  * Platforms read in the browser. A collector (`js`) runs only on `paths` of the platform's origin
@@ -140,7 +140,8 @@ async function ingest(id, body) {
   const c = await config();
   if (!c.token || !c.hubUrl) return { ok: false, state: "not-connected" };
   const text = JSON.stringify(body);
-  if (typeof text !== "string" || text.length > INGEST_MAX_CHARS) return { ok: false };
+  if (typeof text !== "string" || new TextEncoder().encode(text).byteLength > INGEST_MAX_BYTES)
+    return { ok: false };
   const hash = await sha256(`${id}:${text}`);
   const sentKey = `sent.${id}`;
   const prev = (await store.get([sentKey]))[sentKey];

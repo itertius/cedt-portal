@@ -102,4 +102,17 @@ run("saveTaskSnapshot (database)", () => {
     expect(r[2]?.completedAt).toEqual(userDone);
     expect((await rows(userB)).every((x) => x.completedAt === null)).toBe(true);
   });
+
+  it("a snapshot with a repeated sourceId keeps the last one instead of failing", async () => {
+    await saveTaskSnapshot(
+      userB,
+      "nisitez",
+      [
+        { sourceId: "9", title: "First" },
+        { sourceId: "9", title: "Second" },
+      ],
+      { onMissing: "delete" },
+    );
+    expect((await rows(userB)).map((r) => r.title)).toEqual(["Second"]);
+  });
 });
