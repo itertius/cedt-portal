@@ -13,7 +13,7 @@ test.describe
       request,
     }) => {
       await page.goto("/settings");
-      await grader(page).getByLabel("Grader login").fill("6630000021");
+      await grader(page).getByLabel("Grader login").fill("6900000001");
       await grader(page).getByLabel("Grader password").fill("wrong-password");
       await grader(page).getByRole("button", { name: "Connect Grader" }).click();
       await expect(grader(page).getByRole("alert")).toHaveText("Invalid login or password");
@@ -22,12 +22,12 @@ test.describe
 
     test("connect: problems sync and the dashboard shows progress", async ({ page }) => {
       await page.goto("/settings");
-      await grader(page).getByLabel("Grader login").fill("6630000021");
+      await grader(page).getByLabel("Grader login").fill("6900000001");
       await grader(page).getByLabel("Grader password").fill(PASSWORD);
       await grader(page).getByRole("button", { name: "Connect Grader" }).click();
       // The card switches to its connected view, which says what was synced.
       await expect(grader(page)).toContainText(
-        "Connected as 6630000021 (Test Student). 3 problems, 1 solved.",
+        "Connected as 6900000001 (Test Student). 3 problems, 1 solved.",
       );
       await expect(grader(page)).toContainText("Last synced");
 
@@ -79,7 +79,7 @@ test.describe
       ).toBeVisible();
       await page.reload();
       await expect(grader(page).locator("p.error")).toContainText("Reconnect");
-      await grader(page).getByLabel("Grader login").fill("6630000021");
+      await grader(page).getByLabel("Grader login").fill("6900000001");
       await grader(page).getByLabel("Grader password").fill(PASSWORD);
       await grader(page).getByRole("button", { name: "Reconnect Grader" }).click();
       await expect(grader(page).locator("p.error")).toHaveCount(0);

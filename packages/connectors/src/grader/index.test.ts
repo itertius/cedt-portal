@@ -21,19 +21,19 @@ describe("CEDT Grader", () => {
       Response.json({
         token: "jwt.abc",
         expires_at: "2026-11-27T12:00:00Z",
-        user: { id: 7, login: "6630000021", full_name: "Test" },
+        user: { id: 7, login: "6900000001", full_name: "Test" },
       }),
     ) as unknown as typeof fetch;
-    const r = await graderLogin("6630000021", "pw", fetchImpl);
+    const r = await graderLogin("6900000001", "pw", fetchImpl);
     expect(r).toEqual({
       token: "jwt.abc",
       expiresAt: new Date("2026-11-27T12:00:00Z"),
-      user: { id: 7, login: "6630000021", fullName: "Test" },
+      user: { id: 7, login: "6900000001", fullName: "Test" },
     });
     const [url, init] = calls(fetchImpl)[0] ?? [];
     expect(url).toBe("http://localhost:4340/api/v1/auth/login");
     expect(init?.method).toBe("POST");
-    expect(JSON.parse(String(init?.body))).toEqual({ login: "6630000021", password: "pw" });
+    expect(JSON.parse(String(init?.body))).toEqual({ login: "6900000001", password: "pw" });
   });
 
   it("surfaces the server's error text and status (no retry)", async () => {

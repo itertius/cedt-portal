@@ -38,7 +38,7 @@ export const E2E = {
   /** The mock MCV's CUNET fixture login (a local mock value, not a real credential). */
   mockCunetLogin: "cunet-pass",
   /** The mock Grader's fixture login (scripts/mock-grader.mjs; a local mock value). */
-  mockGrader: { login: "6630000021", phrase: "correct-horse" },
+  mockGrader: { login: "6900000001", phrase: "correct-horse" },
   /** The app server's stdout + stderr (checked for leaked passwords). */
   serverLog: fileURLToPath(new URL("../server.log", import.meta.url)),
   storageState: ".auth/student.json",
