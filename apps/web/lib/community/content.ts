@@ -42,14 +42,19 @@ export async function createPost(
   return { ok: true, id: row?.id as string, boardSlug: b.slug };
 }
 
-/** The viewer's own, undeleted post or comment. Anyone else's looks like it doesn't exist. */
+/**
+ * The viewer's own, undeleted post or comment on a board they can still read (a former group
+ * member can't edit what members read). Anyone else's looks like it doesn't exist.
+ */
 async function ownItem(viewer: Viewer, type: "post" | "comment", id: unknown) {
   if (!isUuid(id)) return null;
   const t = type === "post" ? post : comment;
-  const [row] = await getDb()
-    .select({ id: t.id })
-    .from(t)
-    .where(and(eq(t.id, id), eq(t.authorId, viewer.userId), isNull(t.deletedAt)));
+  const mine = and(eq(t.id, id), eq(t.authorId, viewer.userId), isNull(t.deletedAt));
+  const q = getDb().select({ id: t.id }).from(t);
+  const [row] = await (type === "post"
+    ? q.innerJoin(board, eq(board.id, post.boardId))
+    : q.innerJoin(post, eq(post.id, comment.postId)).innerJoin(board, eq(board.id, post.boardId))
+  ).where(and(mine, boardReadable(viewer)));
   return row ?? null;
 }
 
@@ -193,8 +198,8 @@ const toItem = (viewer: Viewer, r: Row, reported: Set<string>): ThreadItem =>
         reported: reported.has(r.id),
       };
 
-/** The post or one of its comments has a report: moderators may open it on a group board. */
-const reportedThread = sql`exists (select 1 from report r where (r.target_type = 'post' and r.target_id = ${post.id}) or (r.target_type = 'comment' and r.target_id in (select c.id from comment c where c.post_id = ${post.id})))`;
+/** The post or one of its comments has an open report: moderators may open it on a group board. */
+const reportedThread = sql`exists (select 1 from report r where r.resolved_at is null and ((r.target_type = 'post' and r.target_id = ${post.id}) or (r.target_type = 'comment' and r.target_id in (select c.id from comment c where c.post_id = ${post.id}))))`;
 
 /**
  * A post with its comments, or null when it doesn't exist for this viewer. Group board posts

@@ -392,6 +392,8 @@ test.describe
       invite = await inviteBox.inputValue();
 
       await a.getByRole("link", { name: "Group board" }).click();
+      // The group page has its own "Title" box (sessions): wait until the board has loaded.
+      await a.waitForURL(/\/community\/group-/);
       boardUrl = new URL(a.url()).pathname;
       await a.getByRole("textbox", { name: "Title" }).fill("Group secret");
       await a.getByRole("textbox", { name: "Body" }).fill("Only for the crew");
@@ -420,7 +422,9 @@ test.describe
       const bad = await c.request.post("/api/community/groups/join", { data: { token: tampered } });
       expect(bad.status()).toBe(400);
       await c.goto(`/community/groups/join?token=${encodeURIComponent(tampered)}`);
-      await expect(c.getByRole("alert")).toHaveText("This invite link is invalid or expired.");
+      await expect(c.locator("main").getByRole("alert")).toHaveText(
+        "This invite link is invalid or expired.",
+      );
       expect((await c.goto(groupUrl))?.status()).toBe(404);
 
       // B follows the link, joins, and can read and post on the board.
