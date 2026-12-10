@@ -79,6 +79,10 @@ body {
   font-size: 1rem;
 }
 
+.card.alert {
+  border-left: 4px solid #f4511e;
+}
+
 .muted {
   opacity: 0.6;
   font-weight: normal;

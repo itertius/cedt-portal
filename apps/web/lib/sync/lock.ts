@@ -46,3 +46,32 @@ export async function getSyncState(userId: string, source: SyncSource) {
     .where(and(eq(syncState.userId, userId), eq(syncState.source, source)));
   return row ?? null;
 }
+
+/**
+ * Claim a user's ingest slot for a source: at most one accepted ingest per `gapMs`, never two at
+ * once. A later releaseLock records the result; freeIngestSlot gives back a rejected attempt.
+ */
+export async function acquireIngestSlot(userId: string, source: SyncSource, gapMs: number) {
+  const now = new Date();
+  const rows = await getDb()
+    .insert(syncState)
+    .values({ userId, source, status: "running", startedAt: now })
+    .onConflictDoUpdate({
+      target: [syncState.userId, syncState.source],
+      set: { status: "running", startedAt: now },
+      setWhere: or(
+        isNull(syncState.startedAt),
+        lt(syncState.startedAt, new Date(now.getTime() - gapMs)),
+      ),
+    })
+    .returning({ userId: syncState.userId });
+  return rows.length > 0;
+}
+
+/** The payload was rejected before anything was written: the next attempt may run at once. */
+export async function freeIngestSlot(userId: string, source: SyncSource) {
+  await getDb()
+    .update(syncState)
+    .set({ status: "idle", startedAt: null })
+    .where(and(eq(syncState.userId, userId), eq(syncState.source, source)));
+}

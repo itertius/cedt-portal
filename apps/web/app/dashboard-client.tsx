@@ -1,7 +1,7 @@
 "use client";
 
 import { useOptimistic, useState, useTransition } from "react";
-import { syncNow, toggleTask } from "./actions";
+import { markSeenAction, syncNow, toggleTask } from "./actions";
 
 export function SyncButton() {
   const [pending, start] = useTransition();
@@ -52,5 +52,21 @@ export function TaskCheckbox({ id, done, title }: { id: string; done: boolean; t
         });
       }}
     />
+  );
+}
+
+/** Clears a "what's new" alert. An explicit click: rendering the page never marks anything seen. */
+export function MarkSeen({ source, label }: { source: string; label: string }) {
+  const [pending, start] = useTransition();
+  return (
+    <button
+      type="button"
+      className="button secondary small"
+      aria-label={`Mark ${label} as seen`}
+      disabled={pending}
+      onClick={() => start(() => markSeenAction(source))}
+    >
+      Mark as seen
+    </button>
   );
 }

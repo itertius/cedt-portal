@@ -1,12 +1,12 @@
 import "server-only";
 import { schema } from "@cedt-hub/db";
-import { and, asc, desc, eq, gte, isNull, or } from "@cedt-hub/db/orm";
+import { and, asc, desc, eq, gte, isNull, or, sql } from "@cedt-hub/db/orm";
 import { getDb } from "./db";
 import { graderSummary } from "./sync/grader";
 import { bookmarkedInternships, internshipCount } from "./sync/intern";
 import { upcomingTalentActivities } from "./sync/talent";
 
-const { course, syncState, task } = schema;
+const { appState, course, syncState, task } = schema;
 
 export interface DashboardTask {
   id: string;
@@ -20,6 +20,44 @@ export interface DashboardTask {
 }
 
 const DAY = 24 * 60 * 60 * 1000;
+
+/** Open tasks as the dashboard lists them: overdue up to 30 days back, ahead, and undated. */
+const openTasks = (userId: string, now: Date) =>
+  and(
+    eq(task.userId, userId),
+    isNull(task.completedAt),
+    or(isNull(task.dueAt), gte(task.dueAt, new Date(now.getTime() - 30 * DAY))),
+  );
+
+/** The extension badge: how many tasks the dashboard shows as open. */
+export async function pendingTaskCount(userId: string, now = new Date()) {
+  const [r] = await getDb()
+    .select({ n: sql<number>`count(*)::int` })
+    .from(task)
+    .where(openTasks(userId, now));
+  return r?.n ?? 0;
+}
+
+const seenKey = (userId: string, source: string) => `seen:${source}:${userId}`;
+
+/** When the user last marked a source's "what's new" alert as seen (epoch if never). */
+export async function lastSeen(userId: string, source: string) {
+  const [r] = await getDb()
+    .select({ at: appState.updatedAt })
+    .from(appState)
+    .where(eq(appState.key, seenKey(userId, source)));
+  return r?.at ?? new Date(0);
+}
+
+export async function markSeen(userId: string, source: string, now = new Date()) {
+  await getDb()
+    .insert(appState)
+    .values({ key: seenKey(userId, source), value: now.toISOString(), updatedAt: now })
+    .onConflictDoUpdate({
+      target: appState.key,
+      set: { value: now.toISOString(), updatedAt: now },
+    });
+}
 
 export async function getDashboard(userId: string, now = new Date()) {
   const db = getDb();
@@ -42,13 +80,7 @@ export async function getDashboard(userId: string, now = new Date()) {
         .select(taskFields)
         .from(task)
         .leftJoin(course, eq(task.courseId, course.id))
-        .where(
-          and(
-            eq(task.userId, userId),
-            isNull(task.completedAt),
-            or(isNull(task.dueAt), gte(task.dueAt, new Date(now.getTime() - 30 * DAY))),
-          ),
-        )
+        .where(openTasks(userId, now))
         .orderBy(asc(task.dueAt)),
       db
         .select(taskFields)
