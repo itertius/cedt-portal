@@ -3,6 +3,7 @@ import type { schema } from "@cedt-hub/db";
 import { z } from "zod";
 import { verifyExtensionToken } from "../extension/tokens";
 import { acquireIngestSlot, freeIngestSlot, getSyncState, releaseLock } from "../sync/lock";
+import { countTalentRequests, saveTalentRequests, talentData } from "./talent";
 
 type Source = (typeof schema.sourceEnum.enumValues)[number];
 
@@ -30,7 +31,12 @@ export const defineIngester = <T>(i: Ingester<T>) => i as Ingester;
  * apps/extension/collectors/ and posts `{loggedIn: false}` or `{loggedIn: true, data}` here.
  */
 export const INGESTERS: Record<string, Ingester> = {
-  talent: defineIngester({ source: "talent" }),
+  talent: defineIngester({
+    source: "talent",
+    data: talentData,
+    save: (userId, d) => saveTalentRequests(userId, d),
+    count: countTalentRequests,
+  }),
   nisitez: defineIngester({ source: "nisitez" }),
 };
 

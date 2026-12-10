@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "../db";
 import {
   listTalentActivities,
+  recruitingClubs,
   syncTalent,
   talentSyncedAt,
   upcomingTalentActivities,
@@ -87,5 +88,23 @@ run("Talent Journey sync (database)", () => {
       status: "error",
       error: "Talent Journey 502",
     });
+  });
+
+  it("stores recruiting clubs from the feed and replaces them on the next sync", async () => {
+    expect(await recruitingClubs()).toEqual([]);
+    const withClubs = vi.fn(async () =>
+      Response.json({
+        data: {
+          activities: [],
+          recruitingClubs: [{ name: "Robotics Club", url: "https://example.com/r" }],
+        },
+      }),
+    ) as unknown as typeof fetch;
+    await syncTalent({ force: true, fetchImpl: withClubs, now });
+    expect(await recruitingClubs()).toEqual([
+      { name: "Robotics Club", url: "https://example.com/r", description: null },
+    ]);
+    await syncTalent({ force: true, fetchImpl: feed([]), now });
+    expect(await recruitingClubs()).toEqual([]);
   });
 });

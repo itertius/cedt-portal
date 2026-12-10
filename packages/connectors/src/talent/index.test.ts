@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bangkokInstant, fetchTalentActivities, normalizeTalentActivities } from "./index";
+import {
+  bangkokInstant,
+  fetchTalentBootstrap,
+  normalizeTalentActivities,
+  normalizeTalentClubs,
+  summarizeTalentRequests,
+  talentStatusLabel,
+} from "./index";
 
 afterEach(() => {
   delete process.env.TALENT_BASE_URL;
@@ -75,12 +82,58 @@ describe("Talent Journey", () => {
     const fetchImpl = vi.fn(async () =>
       Response.json({ data: { activities: [] } }),
     ) as unknown as typeof fetch;
-    await fetchTalentActivities(fetchImpl);
+    await fetchTalentBootstrap(fetchImpl);
     const [url, init] =
       (fetchImpl as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0] ?? [];
     expect(url).toBe("http://localhost:4330/api/v2/home/bootstrap");
     expect(JSON.stringify(init?.headers)).toContain("CEDT-Hub");
     const failing = vi.fn(async () => new Response("", { status: 503 })) as unknown as typeof fetch;
-    await expect(fetchTalentActivities(failing)).rejects.toThrow("Talent Journey 503");
+    await expect(fetchTalentBootstrap(failing)).rejects.toThrow("Talent Journey 503");
+  });
+
+  it("maps score-request steps and sums only done requests", () => {
+    expect([0, 1, 2, 3, 4].map(talentStatusLabel)).toEqual([
+      "Cancelled",
+      "Draft",
+      "Under review",
+      "Under review",
+      "Done",
+    ]);
+    expect(
+      summarizeTalentRequests([
+        { step: 0, score: 100 },
+        { step: 1, score: 3 },
+        { step: 2, score: 5 },
+        { step: 3, score: null },
+        { step: 4, score: 8 },
+        { step: 4, score: 4 },
+        { step: 4, score: null },
+      ]),
+    ).toEqual({ points: 12, review: 2, draft: 1 });
+    expect(summarizeTalentRequests([])).toEqual({ points: 0, review: 0, draft: 0 });
+  });
+
+  it("reads recruiting clubs, skipping hostile entries and non-http links", () => {
+    expect(
+      normalizeTalentClubs({
+        data: {
+          recruitingClubs: [
+            { name: "Robotics Club", url: "https://example.com/robotics", description: "Builds" },
+            { clubName: "Chess Club", link: "javascript:alert(1)" },
+            { name: "Relative", url: "/clubs/7" },
+            { url: "https://example.com/no-name" },
+            null,
+            "text",
+            7,
+          ],
+        },
+      }),
+    ).toEqual([
+      { name: "Robotics Club", url: "https://example.com/robotics", description: "Builds" },
+      { name: "Chess Club", url: null, description: null },
+      { name: "Relative", url: "https://talent.cedt.community/clubs/7", description: null },
+    ]);
+    expect(normalizeTalentClubs({})).toEqual([]);
+    expect(normalizeTalentClubs({ data: { recruitingClubs: { name: "x" } } })).toEqual([]);
   });
 });

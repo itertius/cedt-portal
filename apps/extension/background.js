@@ -20,6 +20,7 @@ const PLATFORMS = {
     origin: "https://talent.cedt.community",
     paths: ["/score-requests*"],
     open: "/score-requests",
+    js: ["collectors/talent.js"],
   },
   nisitez: {
     name: "Nisitez",
