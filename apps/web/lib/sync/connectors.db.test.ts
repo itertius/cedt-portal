@@ -29,7 +29,7 @@ run("connector credentials and data (database)", () => {
   it("stores credentials encrypted and exposes only metadata", async () => {
     const expiresAt = new Date(Date.now() + 3600_000);
     await saveCredential(userId, "grader", "jwt.super-secret-token", {
-      label: "6630000021",
+      label: "6900000001",
       expiresAt,
     });
     const [raw] = await db()
@@ -47,7 +47,7 @@ run("connector credentials and data (database)", () => {
       secret: "jwt.super-secret-token",
       expired: false,
     });
-    expect(await credentialInfo(userId, "grader")).toMatchObject({ label: "6630000021" });
+    expect(await credentialInfo(userId, "grader")).toMatchObject({ label: "6900000001" });
     expect(Object.keys((await credentialInfo(userId, "grader")) ?? {})).not.toContain("secret");
 
     await saveCredential(userId, "grader", "jwt.old", { expiresAt: new Date(Date.now() - 1000) });
