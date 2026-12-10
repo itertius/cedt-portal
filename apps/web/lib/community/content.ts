@@ -1,6 +1,6 @@
 import "server-only";
 import { schema } from "@cedt-hub/db";
-import { and, asc, eq, inArray, isNull } from "@cedt-hub/db/orm";
+import { and, asc, eq, inArray, isNull, or, sql } from "@cedt-hub/db/orm";
 import { getDb } from "../db";
 import {
   fail,
@@ -13,7 +13,7 @@ import {
   type Viewer,
   writeGate,
 } from "./access";
-import { getBoard, visibleTo } from "./boards";
+import { boardReadable, getBoard, visibleTo } from "./boards";
 
 const { board, comment, post, profile, report } = schema;
 const HOUR = 3_600_000;
@@ -26,7 +26,7 @@ export async function createPost(
 ): Promise<Result<{ id: string; boardSlug: string }>> {
   const gate = await writeGate(viewer.userId);
   if (gate) return gate;
-  const b = typeof input.board === "string" ? await getBoard(input.board) : null;
+  const b = typeof input.board === "string" ? await getBoard(viewer, input.board) : null;
   if (!b) return notFound();
   const title = text(input.title, LIMITS.title, "Title");
   if (typeof title !== "string") return title;
@@ -89,7 +89,8 @@ async function visiblePost(viewer: Viewer, id: unknown) {
   const [row] = await getDb()
     .select({ id: post.id, authorId: post.authorId, deletedAt: post.deletedAt })
     .from(post)
-    .where(and(eq(post.id, id), visibleTo(viewer, post)));
+    .innerJoin(board, eq(board.id, post.boardId))
+    .where(and(eq(post.id, id), visibleTo(viewer, post), boardReadable(viewer)));
   return row ?? null;
 }
 
@@ -192,7 +193,13 @@ const toItem = (viewer: Viewer, r: Row, reported: Set<string>): ThreadItem =>
         reported: reported.has(r.id),
       };
 
-/** A post with its comments, or null when it doesn't exist for this viewer. */
+/** The post or one of its comments has a report: moderators may open it on a group board. */
+const reportedThread = sql`exists (select 1 from report r where (r.target_type = 'post' and r.target_id = ${post.id}) or (r.target_type = 'comment' and r.target_id in (select c.id from comment c where c.post_id = ${post.id})))`;
+
+/**
+ * A post with its comments, or null when it doesn't exist for this viewer. Group board posts
+ * exist only for members (and for moderators when reported; they still can't browse the group).
+ */
 export async function getThread(viewer: Viewer, postId: unknown) {
   if (!isUuid(postId)) return null;
   const db = getDb();
@@ -209,11 +216,18 @@ export async function getThread(viewer: Viewer, postId: unknown) {
       deletedAt: post.deletedAt,
       boardSlug: board.slug,
       boardTitle: board.title,
+      groupId: board.groupId,
     })
     .from(post)
     .innerJoin(board, eq(board.id, post.boardId))
     .leftJoin(profile, eq(profile.userId, post.authorId))
-    .where(and(eq(post.id, postId), visibleTo(viewer, post)));
+    .where(
+      and(
+        eq(post.id, postId),
+        visibleTo(viewer, post),
+        viewer.moderator ? or(boardReadable(viewer), reportedThread) : boardReadable(viewer),
+      ),
+    );
   if (!p) return null;
   const comments = await db
     .select({
@@ -238,7 +252,7 @@ export async function getThread(viewer: Viewer, postId: unknown) {
     .where(and(eq(report.reporterId, viewer.userId), inArray(report.targetId, ids)));
   const reported = new Set(mine.map((r) => r.targetId));
   return {
-    board: { slug: p.boardSlug, title: p.boardTitle },
+    board: { slug: p.boardSlug, title: p.boardTitle, groupId: p.groupId },
     post: { ...toItem(viewer, p, reported), title: p.deletedAt ? "[deleted]" : p.title },
     comments: comments.map((c) => toItem(viewer, c, reported)),
   };
