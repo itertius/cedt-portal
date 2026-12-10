@@ -99,6 +99,8 @@ export const sourceEnum = pgEnum("source", [
   "nisitez",
   "ices",
   "gcal",
+  // Read-only copies of study-group sessions (lib/community/sessions.ts). Never pushed to Google.
+  "group",
 ]);
 
 export const syncStatusEnum = pgEnum("sync_status", ["idle", "running", "error"]);
@@ -471,12 +473,14 @@ export const profile = pgTable("profile", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** Public boards (seeded on first visit, see lib/community/boards.ts). */
+/** Public boards (seeded on first visit, see lib/community/boards.ts), or a group's board. */
 export const board = pgTable("board", {
   id: uuid("id").primaryKey().defaultRandom(),
   slug: text("slug").notNull().unique(),
   title: text("title").notNull(),
   description: text("description").notNull().default(""),
+  /** Set for a study group's private board (members only). */
+  groupId: uuid("group_id").references(() => studyGroup.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -566,15 +570,73 @@ export const report = pgTable(
 );
 
 /**
+ * Study groups are invite-only (open groups and a directory were cut). The course is a label:
+ * the owner's MCV course id and code at creation time.
+ */
+export const studyGroup = pgTable("study_group", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  courseSourceId: text("course_source_id"),
+  courseCode: text("course_code"),
+  ownerId: text("owner_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  /** Part of every invite token; bumping it revokes all earlier links. */
+  inviteVersion: integer("invite_version").notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const groupRoleEnum = pgEnum("group_role", ["owner", "member"]);
+
+export const groupMember = pgTable(
+  "group_member",
+  {
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => studyGroup.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: groupRoleEnum("role").notNull(),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.groupId, t.userId] }),
+    index("group_member_user_idx").on(t.userId),
+  ],
+);
+
+/** A group session. Each member gets a read-only `event` copy (source "group"). */
+export const groupSession = pgTable(
+  "group_session",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => studyGroup.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    location: text("location"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("group_session_group_starts_idx").on(t.groupId, t.startsAt)],
+);
+
+/**
  * In-hub notifications (no email). reply: someone commented on your post. moderation: a
  * moderator acted on your item (`action`). auto_hidden: to moderators, an item hit the report
- * threshold. The actor is stored as an id and joined to profile.displayName when read, so a
- * rename or ban never leaves a stale name; moderators are never named.
+ * threshold. group_session: a member scheduled a session in your group (sessionId; no post).
+ * The actor is stored as an id and joined to profile.displayName when read, so a rename or ban
+ * never leaves a stale name; moderators are never named.
  */
 export const notificationKindEnum = pgEnum("notification_kind", [
   "reply",
   "moderation",
   "auto_hidden",
+  "group_session",
 ]);
 
 export const notification = pgTable(
@@ -586,11 +648,11 @@ export const notification = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     kind: notificationKindEnum("kind").notNull(),
     actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
-    targetType: reportTargetEnum("target_type").notNull(),
-    postId: uuid("post_id")
-      .notNull()
-      .references(() => post.id, { onDelete: "cascade" }),
+    // Null only for group_session.
+    targetType: reportTargetEnum("target_type"),
+    postId: uuid("post_id").references(() => post.id, { onDelete: "cascade" }),
     commentId: uuid("comment_id").references(() => comment.id, { onDelete: "cascade" }),
+    sessionId: uuid("session_id").references(() => groupSession.id, { onDelete: "cascade" }),
     action: modActionEnum("action"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     readAt: timestamp("read_at", { withTimezone: true }),

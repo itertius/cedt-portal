@@ -318,6 +318,10 @@ a {
   border-left-color: #8e24aa;
 }
 
+.cal-item.source-group {
+  border-left-color: #00897b;
+}
+
 .legend {
   display: flex;
   flex-wrap: wrap;
@@ -344,6 +348,10 @@ a {
 
 .swatch.gcal {
   background: #8e24aa;
+}
+
+.swatch.group {
+  background: #00897b;
 }
 
 .search {

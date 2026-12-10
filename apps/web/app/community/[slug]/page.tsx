@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export default async function BoardPage({ params }: { params: Promise<{ slug: string }> }) {
   const { viewer, profile } = await requireMember();
   const { slug } = await params;
-  const board = await getBoard(slug);
+  const board = await getBoard(viewer, slug);
   if (!board) notFound();
   const posts = await listPosts(viewer, board.id);
 
@@ -19,7 +19,11 @@ export default async function BoardPage({ params }: { params: Promise<{ slug: st
     <main className="shell wide">
       <Nav active="/community" />
       <p>
-        <Link href="/community">← All boards</Link>
+        {board.groupId ? (
+          <Link href={`/community/groups/${board.groupId}`}>← {board.title} (study group)</Link>
+        ) : (
+          <Link href="/community">← All boards</Link>
+        )}
       </p>
       <header className="cal-header">
         <h1>{board.title}</h1>

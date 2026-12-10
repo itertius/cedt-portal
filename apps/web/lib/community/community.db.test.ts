@@ -40,7 +40,7 @@ run("community rules (database)", () => {
       );
       expect(r).toEqual({ ok: true });
     }
-    board = (await getBoard("general"))?.id as string;
+    board = (await getBoard(viewer(a), "general"))?.id as string;
   });
   afterAll(async () => {
     await db().delete(schema.user).where(inArray(schema.user.id, ids));
