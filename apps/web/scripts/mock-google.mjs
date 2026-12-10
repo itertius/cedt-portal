@@ -4,6 +4,7 @@
 // Then set GOOGLE_BASE_URL=http://localhost:4020 and any GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET.
 //
 // Test hooks (simulate changes made directly in Google):
+//   PUT    /__test/user            who signs in next: {sub, email, email_verified, name}; empty = default
 //   GET    /__test/events          all events, including cancelled
 //   POST   /__test/events          create a native Google event
 //   PATCH  /__test/events/:id      edit an event

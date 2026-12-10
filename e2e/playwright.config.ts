@@ -73,7 +73,9 @@ export default defineConfig({
       env: { MOCK_CEDT_IDP_PORT: String(E2E.cedtIdpPort) },
     },
     {
-      command: `./node_modules/.bin/next start -p ${E2E.appPort}`,
+      // Also copies both streams to E2E.serverLog (emptied first), so a spec can check nothing
+      // secret is logged. Two `tee -a` writers share the file safely; plain `tee` would clobber.
+      command: `bash -c ': > "${E2E.serverLog}"; exec ./node_modules/.bin/next start -p ${E2E.appPort} > >(tee -a "${E2E.serverLog}") 2> >(tee -a "${E2E.serverLog}" >&2)'`,
       cwd: "../apps/web",
       url: `${E2E.baseURL}/api/health`,
       reuseExistingServer: false,

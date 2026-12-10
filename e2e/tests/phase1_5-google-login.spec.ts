@@ -54,6 +54,44 @@ test.describe("Phase 1.5 · invite-only Google login", () => {
     });
   });
 
+  test.describe("unverified email", () => {
+    test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.35" } });
+    test("an invited email Google has not verified is turned away", async ({ page }) => {
+      await setGoogleUser(page, {
+        sub: "g-unverified",
+        email: "unverified@invited.test",
+        email_verified: false,
+        name: "Unverified",
+      });
+      await loginWithGoogle(page);
+      await expect(page).toHaveURL(/\/login\?error=/);
+      await expect(page.locator("main [role=alert]")).toContainText("isn't invited");
+      expect(
+        await dbQuery(`select 1 from "user" where email = 'unverified@invited.test'`),
+      ).toHaveLength(0);
+    });
+  });
+
+  test.describe("removed from the list", () => {
+    test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.36" } });
+    test("a user who signed up earlier but is no longer invited cannot log in", async ({
+      page,
+    }) => {
+      // As if former@example.com had signed up while it was on ALLOWED_EMAILS.
+      await dbQuery(
+        `insert into "user" (id, name, email, email_verified) values ('u-former', 'Former', 'former@example.com', true)`,
+      );
+      await dbQuery(
+        `insert into account (id, account_id, provider_id, user_id) values ('a-former', 'g-former', 'google', 'u-former')`,
+      );
+      await setGoogleUser(page, { sub: "g-former", email: "former@example.com", name: "Former" });
+      await loginWithGoogle(page);
+      await expect(page).toHaveURL(/\/login\?error=/);
+      await expect(page.locator("main [role=alert]")).toContainText("isn't invited");
+      expect(await dbQuery(`select 1 from session where user_id = 'u-former'`)).toHaveLength(0);
+    });
+  });
+
   test.describe("invited domain", () => {
     test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.33" } });
     test("an @domain entry admits anyone on that domain, not look-alikes", async ({
