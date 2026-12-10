@@ -160,19 +160,7 @@ export async function moderate(
     .update(report)
     .set({ resolvedAt: now, resolvedBy: viewer.userId, action: action as ModAction })
     .where(and(eq(report.targetType, type), eq(report.targetId, id), isNull(report.resolvedAt)));
-  const postId =
-    type === "post"
-      ? id
-      : (
-          await getDb().select({ postId: comment.postId }).from(comment).where(eq(comment.id, id))
-        )[0]?.postId;
-  if (postId) {
-    await notifyModeration(done.authorId, viewer.userId, action as ModAction, {
-      targetType: type,
-      postId,
-      commentId: type === "comment" ? id : null,
-    });
-  }
+  await notifyModeration(done.authorId, viewer.userId, action as ModAction, type, id);
   return { ok: true };
 }
 

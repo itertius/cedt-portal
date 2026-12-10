@@ -369,6 +369,9 @@ test.describe
       const unread = a.getByRole("listitem", { name: `Unread: ${text}` });
       await expect(unread).toHaveCount(2);
       expectNoPii(await a.content(), ["b"]);
+      expectNoPii(await (await a.request.get("/notifications", { headers: { RSC: "1" } })).text(), [
+        "b",
+      ]);
       const api = await (await a.request.get("/api/community/notifications")).text();
       expect(api).toContain(NAMES.b);
       expectNoPii(api, ["b"]);
@@ -390,7 +393,13 @@ test.describe
       await expect(a).toHaveURL(new RegExp(`${postId}$`));
       await expect(bell(a, 1)).toBeVisible();
       await a.goto("/notifications");
-      await a.getByRole("button", { name: "Mark all read" }).click();
+      const [action] = await Promise.all([
+        a.waitForResponse(
+          (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/notifications",
+        ),
+        a.getByRole("button", { name: "Mark all read" }).click(),
+      ]);
+      expectNoPii(await action.text(), ["b"]);
       await expect(bell(a)).toBeVisible();
       await expect(a.getByRole("button", { name: "Mark all read" })).toHaveCount(0);
 
@@ -424,6 +433,7 @@ test.describe
   });
 
 // Phase 5 (PR B): invite-only study groups, private group boards, sessions in members' calendars.
+// PR C: a new session notifies the other members.
 // Founder cuts: no open groups, no directory, no "groups for your courses" suggestions.
 test.describe
   .serial("Phase 5 · Study groups", () => {
@@ -543,6 +553,14 @@ test.describe
 
       await a.goto(groupUrl);
       await addSession("Exam prep", "18:00", "20:00");
+      // B is told about the new session, by A's display name only (S7 of the plan).
+      const scheduled = `${NAMES.a} scheduled “Exam prep” in ${GROUP}`;
+      await b.goto("/notifications");
+      await expect(b.getByRole("listitem", { name: `Unread: ${scheduled}` })).toBeVisible();
+      expectNoPii(await b.content(), ["a"]);
+      expectNoPii(await (await b.request.get("/notifications", { headers: { RSC: "1" } })).text(), [
+        "a",
+      ]);
       await b.goto(`/calendar?date=${day}`);
       await expect(calendarItem(b, "Exam prep")).toContainText("18:00–20:00");
       await expect(b.locator(".legend .swatch.group")).toBeVisible();
@@ -596,5 +614,8 @@ test.describe
       await expect(calendarItem(b, "Exam prep")).toHaveCount(0);
       expect((await b.goto(boardUrl))?.status()).toBe(404);
       expect((await b.request.get(`/api/community/posts/${postId}`)).status()).toBe(404);
+      // ... and so are the notifications that name the group.
+      await b.goto("/notifications");
+      expect(await b.content()).not.toContain(GROUP);
     });
   });

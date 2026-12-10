@@ -47,9 +47,20 @@ run("study groups (database)", () => {
     await db()
       .insert(schema.user)
       .values(ids.map((id) => ({ id, name: `Real Name ${id}`, email: `${id}@example.com` })));
+    // CUNET logins: the account ID is the (synthetic) student ID behind the profile.
+    await getDb()
+      .insert(schema.account)
+      .values(
+        ids.map((id, i) => ({
+          id: `acc-${id}`,
+          accountId: `69000000${70 + i}`,
+          providerId: "cunet",
+          userId: id,
+        })),
+      );
     for (const id of ids) {
       const r = await createProfile(
-        { id, email: `${id}@example.com` },
+        { id },
         { displayName: `g${id.split("-")[1]}${tag}`.slice(0, 24), accept: true },
       );
       expect(r).toEqual({ ok: true });

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getDb } from "../db";
 import type { Viewer } from "./access";
 import { createComment, createPost } from "./content";
+import { createGroup, createSession, leaveGroup } from "./groups";
 import { moderate, reportItem } from "./moderation";
 import { listNotifications, markAllRead, openNotification, unreadCount } from "./notifications";
 import { createProfile } from "./profile";
@@ -29,11 +30,19 @@ run("notifications (database)", () => {
           emailVerified: true,
         })),
       );
-    for (const id of ids) {
-      const r = await createProfile(
-        { id, email: `${id}@example.com` },
-        { displayName: nameOf(id), accept: true },
+    // CUNET logins: the account ID is the (synthetic) student ID behind the profile.
+    await getDb()
+      .insert(schema.account)
+      .values(
+        ids.map((id, i) => ({
+          id: `acc-${id}`,
+          accountId: `69000000${90 + i}`,
+          providerId: "cunet",
+          userId: id,
+        })),
       );
+    for (const id of ids) {
+      const r = await createProfile({ id }, { displayName: nameOf(id), accept: true });
       expect(r).toEqual({ ok: true });
     }
   });
@@ -115,5 +124,38 @@ run("notifications (database)", () => {
       .from(schema.notification)
       .where(eq(schema.notification.userId, b));
     expect(row?.actorId).toBeNull();
+  });
+
+  it("a new group session notifies the other members by display name; leaving drops it", async () => {
+    const g = await createGroup(viewer(c), { name: "Night owls" });
+    if (!g.ok) throw new Error(g.error);
+    await getDb()
+      .insert(schema.groupMember)
+      .values([d, b].map((userId) => ({ groupId: g.id, userId, role: "member" as const })));
+    for (const u of [b, c, d]) await markAllRead(u);
+    const s = await createSession(viewer(c), g.id, {
+      title: "Exam prep",
+      date: "2030-01-15",
+      start: "18:00",
+      end: "20:00",
+    });
+    if (!s.ok) throw new Error(s.error);
+    expect(await unreadCount(c)).toBe(0);
+    const [n] = await listNotifications(d);
+    expect(n).toMatchObject({
+      kind: "group_session",
+      text: `${nameOf(c)} scheduled “Exam prep” in Night owls`,
+      actorDisplayName: nameOf(c),
+      href: `/community/groups/${g.id}`,
+      unread: true,
+    });
+    expect(JSON.stringify(n)).not.toMatch(/example\.com|Real Name|nt-c-/);
+    expect(await openNotification(d, n?.id)).toEqual({ ok: true, href: n?.href });
+
+    // Leaving drops the notifications that name the group.
+    expect(await unreadCount(b)).toBe(1);
+    expect(await leaveGroup(viewer(b), g.id)).toEqual({ ok: true });
+    expect(await unreadCount(b)).toBe(0);
+    expect((await listNotifications(b)).some((x) => x.kind === "group_session")).toBe(false);
   });
 });
