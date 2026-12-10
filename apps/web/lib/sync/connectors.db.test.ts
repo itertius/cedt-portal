@@ -75,10 +75,32 @@ run("connector credentials and data (database)", () => {
       1,
       [2, 4],
     ]);
+    const graderTasks = () =>
+      db()
+        .select({ sourceId: schema.task.sourceId, title: schema.task.title, url: schema.task.url })
+        .from(schema.task)
+        .where(and(eq(schema.task.userId, userId), eq(schema.task.source, "grader")))
+        .orderBy(schema.task.sourceId);
+    expect(await graderTasks()).toEqual([
+      {
+        sourceId: "2",
+        title: "P2 (best 40/100)",
+        url: "https://cedt-grader.nattee.net/submissions/direct_edit_problem/2",
+      },
+      {
+        sourceId: "4",
+        title: "P4 (best 0/100)",
+        url: "https://cedt-grader.nattee.net/submissions/direct_edit_problem/4",
+      },
+    ]);
     await saveGraderProblems(userId, [p(1, 100, 2), p(2, 100, 4)]);
     s = await graderSummary(userId);
     expect([s.total, s.solved, s.inProgress.length]).toEqual([2, 2, 0]);
+    expect(await graderTasks()).toEqual([]); // solved: the task is gone
+    await saveGraderProblems(userId, [p(2, 60, 5)]);
+    expect((await graderTasks()).map((t) => t.title)).toEqual(["P2 (best 60/100)"]);
     await disconnectGrader(userId);
+    expect(await graderTasks()).toEqual([]);
     expect((await graderSummary(userId)).total).toBe(0);
     expect(await getCredential(userId, "grader")).toBeNull();
   });

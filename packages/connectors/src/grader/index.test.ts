@@ -3,6 +3,7 @@ import {
   fetchGraderProblems,
   GraderError,
   graderLogin,
+  inProgressProblems,
   normalizeGraderProblems,
   problemState,
 } from "./index";
@@ -108,5 +109,19 @@ describe("CEDT Grader", () => {
       status: 401,
       message: "Token has expired",
     });
+  });
+
+  it("in progress: submitted and below full marks; untouched and solved problems are not", () => {
+    const p = (id: number, bestScore: number | null, submissionCount: number) => ({
+      id,
+      bestScore,
+      submissionCount,
+    });
+    expect(
+      inProgressProblems([p(1, 100, 2), p(2, 40, 3), p(3, null, 0), p(4, null, 1), p(5, 0, 0)]).map(
+        (x) => x.id,
+      ),
+    ).toEqual([2, 4]);
+    expect(inProgressProblems([])).toEqual([]);
   });
 });
