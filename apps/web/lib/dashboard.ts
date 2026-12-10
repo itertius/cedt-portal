@@ -2,9 +2,10 @@ import "server-only";
 import { schema } from "@cedt-hub/db";
 import { and, asc, desc, eq, gte, isNull, or, sql } from "@cedt-hub/db/orm";
 import { getDb } from "./db";
+import { talentOverview } from "./ingest/talent";
 import { graderSummary } from "./sync/grader";
 import { bookmarkedInternships, internshipCount } from "./sync/intern";
-import { upcomingTalentActivities } from "./sync/talent";
+import { recruitingClubs, upcomingTalentActivities } from "./sync/talent";
 
 const { appState, course, syncState, task } = schema;
 
@@ -73,7 +74,7 @@ export async function getDashboard(userId: string, now = new Date()) {
     completedAt: task.completedAt,
   };
 
-  const [open, done, courses, [sync], activities, grader, bookmarks, internships] =
+  const [open, done, courses, [sync], activities, grader, bookmarks, internships, talent, clubs] =
     await Promise.all([
       // Open tasks: overdue up to 30 days back, everything ahead, and undated ones.
       db
@@ -111,6 +112,8 @@ export async function getDashboard(userId: string, now = new Date()) {
       graderSummary(userId),
       bookmarkedInternships(userId, 5),
       internshipCount(userId),
+      lastSeen(userId, "talent").then((seen) => talentOverview(userId, seen)),
+      recruitingClubs(),
     ]);
 
   const latest = courses[0];
@@ -134,6 +137,8 @@ export async function getDashboard(userId: string, now = new Date()) {
     grader,
     bookmarks,
     internships,
+    talent,
+    clubs,
   };
 }
 
