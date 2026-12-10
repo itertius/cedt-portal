@@ -16,6 +16,9 @@ export default async function CommunityPage() {
       <Nav active="/community" />
       <header className="cal-header">
         <h1>Community</h1>
+        <Link href="/community/groups" className="button secondary">
+          Study groups
+        </Link>
         {queue ? (
           <Link href="/community/moderation" className="button secondary">
             Moderation queue <span className="tag">{queue.length}</span>
