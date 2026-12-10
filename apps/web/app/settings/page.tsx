@@ -241,6 +241,13 @@ export default async function SettingsPage({
             ))}
           </ul>
         )}
+        <p className="muted small">
+          While you use them, it sends: Intern Portal, your session cookie (stored encrypted);
+          Talent Journey, your score requests (topic, category, score, status, last update);
+          Nisitez, forms staff sent you (title, type, date sent, answered or not) and your
+          program&apos;s links. It never reads your grades or the Nisitez portal home, and never
+          sends your Talent Journey or Nisitez login or tokens. Disconnect stops it at once.
+        </p>
       </section>
     </main>
   );

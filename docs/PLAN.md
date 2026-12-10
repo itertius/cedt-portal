@@ -128,6 +128,7 @@ interface Connector {
      - One rolling thread per user (`ai_message`, "New chat" clears it). Each turn sends at most the last 20 messages, starting at a typed user turn; thinking blocks of trimmed history are dropped server-side (`prefix_mismatch_behavior: "drop_block"`).
      - Cost log: `ai_usage`, one row per API response, priced by the model that served it. `AI_MONTHLY_CAP_USD` (default 5) is checked before every turn and after every tool step, and fails closed on a bad value. One step can still overshoot it (up to ~$0.35 at max_tokens), and turns are serialized per user (`ai-turn:<userId>` lock in `app_state`). Also set a monthly spend limit in the Anthropic console: parallel requests can race past the check.
      - Briefing runs in the daily cron for users who used the assistant in the last 14 days, 3 at a time, and is stored in `app_state` (`ai-briefing:<userId>`).
+     - Deferred to a later phase: the Calendar "find a 2 h slot" side panel and the Notes AI pane (summarize / quiz me / ask). The assistant page covers both for now.
 5. **Notes**:
    - Markdown editor (TipTap). Notes can attach to a course or task.
    - Embedded with pgvector so search and "ask my notes" (RAG) work. **As built:** no embeddings vendor; search and "ask my notes" use Postgres `pg_trgm` substring search (Thai-aware), and `search_notes` returns the top 5 note bodies to the model.

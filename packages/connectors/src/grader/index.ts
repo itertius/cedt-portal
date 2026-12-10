@@ -152,3 +152,10 @@ export function problemState(
   if (p.submissionCount > 0) return "attempted";
   return "new";
 }
+
+/** Problems the user started but has not solved: shown as tasks until they score full marks. */
+export function inProgressProblems<
+  T extends Pick<NormalizedGraderProblem, "bestScore" | "submissionCount">,
+>(problems: T[]): T[] {
+  return problems.filter((p) => p.submissionCount > 0 && (p.bestScore ?? 0) < GRADER_FULL_SCORE);
+}

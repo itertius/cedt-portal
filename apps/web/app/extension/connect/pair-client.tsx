@@ -73,8 +73,8 @@ export function PairClient({ state }: { state: string }) {
     return (
       <div className="stack">
         <p role="status">
-          <strong>Connected.</strong> The extension will keep your Intern Portal session up to date.
-          You can close this tab.
+          <strong>Connected.</strong> The extension will keep your Intern Portal, Talent Journey and
+          Nisitez data up to date. You can close this tab.
         </p>
       </div>
     );
@@ -93,9 +93,27 @@ export function PairClient({ state }: { state: string }) {
   return (
     <div className="stack">
       <p>
-        The CEDT Hub extension in this browser wants to keep your <strong>Intern Portal</strong>{" "}
-        session synced with your hub. It can only read cookies for cedtintern.cp.eng.chula.ac.th,
-        and you can disconnect it any time in Settings.
+        The CEDT Hub extension in this browser wants to send these to your hub while you use each
+        platform:
+      </p>
+      <ul className="small">
+        <li>
+          <strong>Intern Portal</strong>: your session cookie, stored encrypted, so the hub can read
+          your openings and deadlines.
+        </li>
+        <li>
+          <strong>Talent Journey</strong>: your score requests (topic, category, score, status, last
+          update).
+        </li>
+        <li>
+          <strong>Nisitez</strong>: forms staff sent you (title, type, date sent, answered or not)
+          and your program&apos;s links.
+        </li>
+      </ul>
+      <p className="small">
+        It reads cookies only for cedtintern.cp.eng.chula.ac.th. We never read your grades or the
+        Nisitez portal home, and never send your Talent Journey or Nisitez login or tokens. You can{" "}
+        <a href="/settings#extension">disconnect it</a> any time in Settings.
       </p>
       <button
         type="button"

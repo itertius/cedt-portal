@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Fake CEDT Grader (cafe-grader /api/v1) for local dev and e2e.
 // Usage: node apps/web/scripts/mock-grader.mjs   (http://localhost:4040), then GRADER_BASE_URL=http://localhost:4040
-// Login: 6630000021 / correct-horse. Test hooks: POST /__test/expire (invalidate tokens), GET /__test/stats.
+// Login: 6630000021 / correct-horse. Test hooks: POST /__test/expire (invalidate tokens), GET /__test/stats,
+// PATCH /__test/problems/:id (change a problem's score, e.g. to solve it).
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 
@@ -86,6 +87,13 @@ createServer((req, res) => {
       return json(res, 200, { ok: true });
     }
     if (req.method === "GET" && url.pathname === "/__test/stats") return json(res, 200, stats);
+    const m = url.pathname.match(/^\/__test\/problems\/(\d+)$/);
+    if (req.method === "PATCH" && m) {
+      const p = problems.find((x) => x.id === Number(m[1]));
+      if (!p) return json(res, 404, { error: "Not found" });
+      Object.assign(p, JSON.parse(body || "{}"));
+      return json(res, 200, p);
+    }
     json(res, 404, { error: "Not found" });
   });
 }).listen(PORT, () => console.log(`mock CEDT Grader on http://localhost:${PORT}`));
