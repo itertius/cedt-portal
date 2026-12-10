@@ -141,6 +141,26 @@ run("ingest (database)", () => {
     });
   });
 
+  it("a logged-out report throttles another one, but not the snapshot after logging in", async () => {
+    await rewind(userA);
+    expect((await post("demo", { loggedIn: false })).status).toBe(200);
+    expect((await post("demo", { loggedIn: false })).status).toBe(429);
+    const res = await post("demo", { loggedIn: true, data: { titles: ["Form 1"] } });
+    expect(res.status).toBe(200);
+    expect((await post("demo", { loggedIn: true, data: { titles: [] } })).status).toBe(429);
+    expect((await ingestStatus(userA, ingesters)).demo).toMatchObject({
+      items: 1,
+      loggedOut: false,
+    });
+  });
+
+  it("a payload repeating a task id is stored once, not a 500", async () => {
+    await rewind(userA);
+    const res = await post("demo", { loggedIn: true, data: { titles: ["Form 1", "Form 1"] } });
+    expect(res.status).toBe(200);
+    expect((await tasksOf(userA)).map((t) => t.title)).toEqual(["Form 1"]);
+  });
+
   it("a revoked token gets 401 and writes nothing", async () => {
     await rewind(userA);
     const [t] = await listExtensionTokens(userA);

@@ -2,8 +2,10 @@ import "server-only";
 import type { schema } from "@cedt-hub/db";
 import { z } from "zod";
 import { verifyExtensionToken } from "../extension/tokens";
-import { acquireIngestSlot, freeIngestSlot, getSyncState, releaseLock } from "../sync/lock";
+import { acquireIngestSlot, getSyncState, LOGGED_OUT, releaseLock } from "../sync/lock";
 import { countTalentRequests, saveTalentRequests, talentData } from "./talent";
+
+export { LOGGED_OUT };
 
 type Source = (typeof schema.sourceEnum.enumValues)[number];
 
@@ -11,8 +13,6 @@ type Source = (typeof schema.sourceEnum.enumValues)[number];
 export const INGEST_MAX_BYTES = 256 * 1024;
 /** One accepted ingest per user and connector per minute. */
 export const INGEST_MIN_GAP_MS = 60_000;
-/** sync_state.lastError when the extension reported the user logged out of the platform. */
-export const LOGGED_OUT = "logged-out";
 
 export interface Ingester<T = unknown> {
   source: Source;
@@ -29,6 +29,8 @@ export const defineIngester = <T>(i: Ingester<T>) => i as Ingester;
 /**
  * Platforms the extension reads in the browser. Each one's collector lives in
  * apps/extension/collectors/ and posts `{loggedIn: false}` or `{loggedIn: true, data}` here.
+ * The throttle is per connector: a platform read from several pages must send one payload
+ * covering all of them, or the second page within 60 s gets 429 and is dropped.
  */
 export const INGESTERS: Record<string, Ingester> = {
   talent: defineIngester({
@@ -62,8 +64,9 @@ async function readCapped(request: Request, max: number): Promise<string | null>
 }
 
 /**
- * POST /api/ingest/:connector from the paired extension. Order matters: token, connector,
- * throttle, then size and schema, so a throttled or oversized body is never parsed.
+ * POST /api/ingest/:connector from the paired extension. Order matters: token and connector
+ * first, then size (an oversized body is never parsed), schema, and the throttle last, so it
+ * knows whether this is a logged-in snapshot.
  */
 export async function handleIngest(
   request: Request,
@@ -75,29 +78,25 @@ export async function handleIngest(
   const ing = Object.hasOwn(ingesters, connector) ? ingesters[connector] : undefined;
   if (!ing) return json({ error: "unknown-connector" }, 404);
   const { userId } = token;
-  if (!(await acquireIngestSlot(userId, ing.source, INGEST_MIN_GAP_MS)))
-    return json({ error: "too-many-requests" }, 429);
 
-  const reject = async (error: string, status: number) => {
-    await freeIngestSlot(userId, ing.source);
-    return json({ error }, status);
-  };
   if (Number(request.headers.get("content-length") ?? 0) > INGEST_MAX_BYTES)
-    return reject("too-large", 413);
+    return json({ error: "too-large" }, 413);
   const text = await readCapped(request, INGEST_MAX_BYTES);
-  if (text === null) return reject("too-large", 413);
+  if (text === null) return json({ error: "too-large" }, 413);
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
-    return reject("bad-request", 400);
+    return json({ error: "bad-request" }, 400);
   }
   const envelope = z.union([
     z.strictObject({ loggedIn: z.literal(false) }),
     z.strictObject({ loggedIn: z.literal(true), data: ing.data ?? z.never() }),
   ]);
   const parsed = envelope.safeParse(raw);
-  if (!parsed.success) return reject("bad-request", 400);
+  if (!parsed.success) return json({ error: "bad-request" }, 400);
+  if (!(await acquireIngestSlot(userId, ing.source, INGEST_MIN_GAP_MS, parsed.data.loggedIn)))
+    return json({ error: "too-many-requests" }, 429);
 
   try {
     if (!parsed.data.loggedIn || !ing.save) {
