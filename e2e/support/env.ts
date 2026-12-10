@@ -53,7 +53,7 @@ export const E2E = {
   serverLog: fileURLToPath(new URL("../server.log", import.meta.url)),
   storageState: ".auth/student.json",
   /** The mock MCV student's (placeholder) email; auth.setup marks it verified for the AI gate. */
-  aiStudentEmail: "mcv-6530000021@mcv.invalid",
+  aiStudentEmail: "mcv-6900000005@mcv.invalid",
   /** CUNET users of the community spec (synthetic IDs the mock CU-SSO accepts). */
   community: COMMUNITY,
   appEnv: {
@@ -72,7 +72,7 @@ export const E2E = {
       ...COMMUNITY_IDS.map(cunetEmail),
     ].join(", "),
     // Only the mock MCV student (the AI specs) has AI; the community users must not.
-    AI_ALLOWED_EMAILS: "mcv-6530000021@mcv.invalid",
+    AI_ALLOWED_EMAILS: "mcv-6900000005@mcv.invalid",
     // The community moderator (phase5-community.spec.ts).
     MODERATOR_EMAILS: cunetEmail(COMMUNITY.mod),
     MCV_WEB_BASE_URL: `http://localhost:${mcvPort}`,

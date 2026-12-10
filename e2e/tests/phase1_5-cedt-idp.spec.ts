@@ -27,7 +27,7 @@ test.describe("Phase 1.5 · Log in with CEDT", () => {
     }) => {
       await setIdpUser(request, {
         userId: "cedt-u-001",
-        studentId: "6630000099",
+        studentId: "6900000006",
         firstNameEn: "Somchai",
         lastNameEn: "Jaidee",
       });
@@ -35,7 +35,7 @@ test.describe("Phase 1.5 · Log in with CEDT", () => {
       await page.getByRole("button", { name: "Log in with CEDT" }).click();
       await expect(page.getByRole("heading", { name: "Hi, Somchai Jaidee" })).toBeVisible();
       const session = await (await page.request.get("/api/auth/get-session")).json();
-      expect(session.user.email).toBe("6630000099@student.chula.ac.th");
+      expect(session.user.email).toBe("6900000006@student.chula.ac.th");
       expect(session.user.emailVerified).toBe(false);
     });
   });
