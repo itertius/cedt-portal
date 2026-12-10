@@ -4,6 +4,7 @@ import { z } from "zod";
 import { verifyExtensionToken } from "../extension/tokens";
 import { acquireIngestSlot, getSyncState, LOGGED_OUT, releaseLock } from "../sync/lock";
 import { countNisitez, listNisitezForms, nisitezData, saveNisitez } from "../sync/nisitez";
+import { countTalentRequests, saveTalentRequests, talentData, talentOverview } from "./talent";
 
 export { LOGGED_OUT };
 
@@ -35,7 +36,17 @@ export const defineIngester = <T>(i: Ingester<T>) => i as Ingester;
  * covering all of them, or the second page within 60 s gets 429 and is dropped.
  */
 export const INGESTERS: Record<string, Ingester> = {
-  talent: defineIngester({ source: "talent" }),
+  talent: defineIngester({
+    source: "talent",
+    data: talentData,
+    save: (userId, d) => saveTalentRequests(userId, d),
+    count: countTalentRequests,
+    // This term's points (done requests) and the under-review and draft counts; no topics.
+    summary: async (userId) => {
+      const t = await talentOverview(userId, new Date());
+      return t && { semester: t.semester, points: t.points, review: t.review, draft: t.draft };
+    },
+  }),
   nisitez: defineIngester({
     source: "nisitez",
     data: nisitezData,

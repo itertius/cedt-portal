@@ -34,6 +34,8 @@ describe("no ANTHROPIC_API_KEY", () => {
       bookmarks: [],
       internships: [],
       nisitez: { newForms: [], links: [] },
+      talent: null,
+      clubs: [],
     } as unknown as Parameters<typeof Dashboard>[0]["data"];
     const html = (ai: boolean) =>
       renderToStaticMarkup(createElement(Dashboard, { name: "S", data, ai }));

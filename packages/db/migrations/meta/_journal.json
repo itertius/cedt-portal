@@ -75,8 +75,15 @@
     {
       "idx": 10,
       "version": "7",
-      "when": 1796908240357,
-      "tag": "0010_furry_mephistopheles",
+      "when": 1796908231523,
+      "tag": "0010_talent_score_request",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796909678168,
+      "tag": "0011_nisitez_form",
       "breakpoints": true
     }
   ]

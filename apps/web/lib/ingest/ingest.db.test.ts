@@ -170,7 +170,7 @@ run("ingest (database)", () => {
     expect((await tasksOf(userA)).length).toBe(1);
   });
 
-  it("the built-in connectors accept only a logged-out report until their schema lands", async () => {
+  it("a built-in connector rejects data outside its schema", async () => {
     tokenA = await createExtensionToken(userA, "Chrome");
     const r = await handleIngest(
       new Request("http://hub.test/api/ingest/talent", {

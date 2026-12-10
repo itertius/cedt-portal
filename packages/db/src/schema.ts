@@ -225,6 +225,32 @@ export const talentActivity = pgTable(
   (t) => [index("talent_activity_starts_idx").on(t.startsAt)],
 );
 
+/**
+ * The user's Talent Journey score requests for the current term, as the extension's collector
+ * sent them (allowlisted fields only). `step`: 0 cancelled, 1 draft, 2-3 under review, 4 done.
+ * `statusChangedAt` is set when a later snapshot changes the step (the dashboard alert).
+ */
+export const talentScoreRequest = pgTable(
+  "talent_score_request",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    id: integer("id").notNull(),
+    semesterId: integer("semester_id").notNull(),
+    topic: text("topic").notNull(),
+    category: text("category"),
+    score: doublePrecision("score"),
+    step: integer("step").notNull(),
+    /** When Talent last changed the request. */
+    requestUpdatedAt: timestamp("request_updated_at", { withTimezone: true }),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    statusChangedAt: timestamp("status_changed_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.id] })],
+);
+
 /** Small key/value store for app-wide state (e.g. when a public feed was last fetched). */
 export const appState = pgTable("app_state", {
   key: text("key").primaryKey(),

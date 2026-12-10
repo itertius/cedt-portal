@@ -1,6 +1,6 @@
 import { PLATFORMS } from "@cedt-hub/connectors";
 import { GRADER_HOME, graderProblemUrl } from "@cedt-hub/connectors/grader";
-import { TALENT_HOME } from "@cedt-hub/connectors/talent";
+import { TALENT_HOME, TALENT_REQUESTS_URL, talentStatusLabel } from "@cedt-hub/connectors/talent";
 import Link from "next/link";
 import type { Briefing } from "@/lib/ai/briefing";
 import { formatDayKey, todayKey } from "@/lib/calendar/time";
@@ -97,6 +97,89 @@ function NisitezBanner({ forms }: { forms: Data["nisitez"]["newForms"] }) {
   );
 }
 
+function TalentUpdates({ talent }: { talent: Data["talent"] }) {
+  if (!talent?.updates.length) return null;
+  return (
+    <section className="card alert" aria-labelledby="talent-updates-h">
+      <h2 id="talent-updates-h">Talent updates</h2>
+      <ul className="tasks">
+        {talent.updates.map((r) => (
+          <li key={r.id} className="task activity">
+            <span className="tag">TALENT</span>
+            <span className="task-title">
+              <a href={TALENT_REQUESTS_URL} target="_blank" rel="noreferrer">
+                {r.topic}
+              </a>
+            </span>
+            <span className="due">{talentStatusLabel(r.step)}</span>
+          </li>
+        ))}
+      </ul>
+      <MarkSeen source="talent" label="Talent updates" />
+    </section>
+  );
+}
+
+function TalentScore({ talent }: { talent: Data["talent"] }) {
+  const pending = talent
+    ? [
+        talent.review ? `${talent.review} under review` : null,
+        talent.draft ? `${talent.draft} draft` : null,
+      ].filter(Boolean)
+    : [];
+  return (
+    <section className="card" aria-labelledby="talent-score-h">
+      <h2 id="talent-score-h">
+        Talent score
+        {talent ? (
+          <span className="muted">
+            {" "}
+            {talent.semester.year}/{talent.semester.sequence}
+          </span>
+        ) : null}
+      </h2>
+      {talent ? (
+        <>
+          <p>
+            <strong>{talent.points}</strong> points this term
+            {pending.length ? <span className="muted"> · {pending.join(" · ")}</span> : null}
+          </p>
+          <p className="small">
+            <a href={TALENT_REQUESTS_URL} target="_blank" rel="noreferrer">
+              Open score requests ↗
+            </a>
+          </p>
+        </>
+      ) : (
+        <p className="muted">
+          Visit Talent Journey with the extension installed to see your score.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Clubs({ clubs }: { clubs: Data["clubs"] }) {
+  if (clubs.length === 0) return null;
+  return (
+    <section className="card" aria-labelledby="clubs-h">
+      <h2 id="clubs-h">
+        Clubs recruiting <span className="muted">{clubs.length}</span>
+      </h2>
+      <ul className="apps">
+        {clubs.map((c) => (
+          <li key={c.name}>
+            <a href={c.url ?? TALENT_HOME} target="_blank" rel="noreferrer">
+              <strong>{c.name}</strong> ↗
+            </a>
+            {c.description ? <span className="muted"> · {c.description}</span> : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function BriefingCard({ briefing, now }: { briefing: Briefing | null; now: Date }) {
   const today = todayKey(now);
   return (
@@ -149,6 +232,8 @@ export function Dashboard({
       <NisitezBanner forms={data.nisitez.newForms} />
 
       {ai ? <BriefingCard briefing={briefing} now={now} /> : null}
+
+      <TalentUpdates talent={data.talent} />
 
       <TaskList title="Overdue" tasks={data.overdue} now={now} />
       <TaskList
@@ -271,6 +356,8 @@ export function Dashboard({
         )}
       </section>
 
+      <TalentScore talent={data.talent} />
+
       <section className="card">
         <h2>
           CEDT activities <span className="muted">from Talent Journey</span>
@@ -299,6 +386,8 @@ export function Dashboard({
           </ul>
         )}
       </section>
+
+      <Clubs clubs={data.clubs} />
 
       <section className="card">
         <h2>Apps</h2>
