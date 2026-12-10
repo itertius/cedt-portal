@@ -1,4 +1,4 @@
-import { notFound } from "@/lib/community/access";
+import { fail, getProfile, notFound } from "@/lib/community/access";
 import { deletePost, editPost, getThread } from "@/lib/community/content";
 import { handle } from "@/lib/community/http";
 
@@ -10,6 +10,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function GET(request: Request, ctx: Ctx) {
   const { id } = await ctx.params;
   return handle(request, async (viewer) => {
+    if (!(await getProfile(viewer.userId))) return fail(403, "Join the community first.");
     const thread = await getThread(viewer, id);
     return thread ? { ok: true, ...thread } : notFound();
   });
