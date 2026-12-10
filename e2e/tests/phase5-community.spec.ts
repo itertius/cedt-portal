@@ -87,13 +87,15 @@ test.describe
       for (const bad of ["6900000010", "a@x.com"]) {
         await a.getByLabel("Display name").fill(bad);
         await joinButton.click();
-        await expect(a.getByRole("alert")).toHaveText(
+        await expect(a.getByRole("form", { name: "Join community" }).getByRole("alert")).toHaveText(
           "Display names can't look like a student ID or email.",
         );
       }
       await a.getByLabel("Display name").fill(NAMES.b.toUpperCase());
       await joinButton.click();
-      await expect(a.getByRole("alert")).toHaveText("That name is taken.");
+      await expect(a.getByRole("form", { name: "Join community" }).getByRole("alert")).toHaveText(
+        "That name is taken.",
+      );
       const none = await dbQuery(
         `select 1 from profile p join "user" u on u.id = p.user_id where u.email = $1`,
         [email(U.a)],
@@ -104,7 +106,9 @@ test.describe
       await joinButton.click();
       await expect(a).toHaveURL(/\/community$/);
       for (const board of ["General", "Courses", "Internships", "Help"]) {
-        await expect(a.getByRole("link", { name: board, exact: true })).toBeVisible();
+        await expect(
+          a.getByRole("list").getByRole("link", { name: board, exact: true }),
+        ).toBeVisible();
       }
       for (const who of ["c", "d", "mod"] as const) await join(pages[who], who);
     });

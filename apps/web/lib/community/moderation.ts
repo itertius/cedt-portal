@@ -140,8 +140,8 @@ export async function moderate(
       ? {
           hiddenAt: null,
           hiddenReason: null,
-          // Undo a moderator delete; an author's own delete stays.
-          deletedAt: sql`case when ${t.hiddenReason} = 'moderator' then null else ${t.deletedAt} end`,
+          // Undo a moderator delete only. An author's delete clears the body; a moderator's keeps it.
+          deletedAt: sql`case when ${t.hiddenReason} = 'moderator' and ${t.body} <> '' then null else ${t.deletedAt} end`,
         }
       : action === "hide"
         ? { hiddenAt: now, hiddenReason: "moderator" as const }
