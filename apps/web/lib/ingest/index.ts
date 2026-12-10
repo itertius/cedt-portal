@@ -3,6 +3,7 @@ import type { schema } from "@cedt-hub/db";
 import { z } from "zod";
 import { verifyExtensionToken } from "../extension/tokens";
 import { acquireIngestSlot, freeIngestSlot, getSyncState, releaseLock } from "../sync/lock";
+import { countNisitez, listNisitezForms, nisitezData, saveNisitez } from "../sync/nisitez";
 
 type Source = (typeof schema.sourceEnum.enumValues)[number];
 
@@ -21,6 +22,8 @@ export interface Ingester<T = unknown> {
   save?: (userId: string, data: T) => Promise<number>;
   /** How many items the user has from this platform (popup, logged-out reports). */
   count?: (userId: string) => Promise<number>;
+  /** The user's stored data for the assistant's read-only tool (talent_summary, nisitez_forms). */
+  summary?: (userId: string) => Promise<unknown>;
 }
 
 export const defineIngester = <T>(i: Ingester<T>) => i as Ingester;
@@ -31,7 +34,13 @@ export const defineIngester = <T>(i: Ingester<T>) => i as Ingester;
  */
 export const INGESTERS: Record<string, Ingester> = {
   talent: defineIngester({ source: "talent" }),
-  nisitez: defineIngester({ source: "nisitez" }),
+  nisitez: defineIngester({
+    source: "nisitez",
+    data: nisitezData,
+    save: saveNisitez,
+    count: countNisitez,
+    summary: listNisitezForms,
+  }),
 };
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
