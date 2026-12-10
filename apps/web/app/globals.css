@@ -372,6 +372,13 @@ a {
   gap: 0.6rem;
 }
 
+/* Assistant replies: keep the model's line breaks and bullets without a markdown renderer. */
+.msg {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0.25rem 0 0;
+}
+
 .note-link {
   text-decoration: none;
   display: block;

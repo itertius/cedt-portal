@@ -73,6 +73,12 @@ export default defineConfig({
       env: { MOCK_CEDT_IDP_PORT: String(E2E.cedtIdpPort) },
     },
     {
+      command: "node ../apps/web/scripts/mock-anthropic.mjs",
+      port: E2E.anthropicPort,
+      reuseExistingServer: false,
+      env: { MOCK_ANTHROPIC_PORT: String(E2E.anthropicPort) },
+    },
+    {
       command: `./node_modules/.bin/next start -p ${E2E.appPort}`,
       cwd: "../apps/web",
       url: `${E2E.baseURL}/api/health`,
