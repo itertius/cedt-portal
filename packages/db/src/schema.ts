@@ -3,6 +3,7 @@ import {
   doublePrecision,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -331,4 +332,70 @@ export const syncState = pgTable(
     ...timestamps,
   },
   (t) => [primaryKey({ columns: [t.userId, t.source] })],
+);
+
+// ---- AI assistant (Phase 3) ---------------------------------------------------
+
+export const aiRoleEnum = pgEnum("ai_role", ["user", "assistant"]);
+export const aiActionKindEnum = pgEnum("ai_action_kind", ["event", "task"]);
+export const aiActionStatusEnum = pgEnum("ai_action_status", ["pending", "done", "dismissed"]);
+export const aiUsageKindEnum = pgEnum("ai_usage_kind", ["chat", "briefing"]);
+
+/**
+ * One rolling assistant thread per user ("New chat" deletes it). `content` is the API content
+ * array exactly as sent/received, so thinking blocks go back to the model unchanged.
+ */
+export const aiMessage = pgTable(
+  "ai_message",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: aiRoleEnum("role").notNull(),
+    content: jsonb("content").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("ai_message_user_created_idx").on(t.userId, t.createdAt)],
+);
+
+/** A write the assistant proposed. Nothing is created until the user confirms the card. */
+export const aiAction = pgTable(
+  "ai_action",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: aiActionKindEnum("kind").notNull(),
+    payload: jsonb("payload").notNull(),
+    status: aiActionStatusEnum("status").notNull().default("pending"),
+    /** The ai_message id of the user turn that led to it, so the card shows under that turn. */
+    turnId: uuid("turn_id"),
+    /** Id of the created event or task once confirmed. */
+    resultId: uuid("result_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("ai_action_user_idx").on(t.userId, t.createdAt)],
+);
+
+/** Cost log: one row per API response. */
+export const aiUsage = pgTable(
+  "ai_usage",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: aiUsageKindEnum("kind").notNull(),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    cacheReadTokens: integer("cache_read_tokens").notNull().default(0),
+    cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
+    /** USD x 1,000,000. */
+    costMicros: integer("cost_micros").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("ai_usage_user_created_idx").on(t.userId, t.createdAt)],
 );

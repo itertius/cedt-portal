@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
     "@cedt-hub/connectors": "workspace:*",
     "@cedt-hub/db": "workspace:*",
     "better-auth": "1.7.28",
