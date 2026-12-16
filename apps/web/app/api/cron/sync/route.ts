@@ -1,3 +1,5 @@
+import { briefingUserIds, generateBriefings } from "@/lib/ai/briefing";
+import { aiEnabled } from "@/lib/ai/client";
 import { authConfigured } from "@/lib/auth";
 import { credentialUserIds } from "@/lib/connectors/credentials";
 import { gcalUserIds, syncGcal } from "@/lib/sync/gcal";
@@ -11,6 +13,7 @@ export const maxDuration = 300;
 
 /**
  * Daily background sync (MCV + Google Calendar) for every connected user. Always a full sync.
+ * Then, if AI is set up, a morning briefing for each user who used the assistant recently.
  * Vercel Cron calls this with `Authorization: Bearer $CRON_SECRET`. On the club server, call it
  * the same way from a system cron.
  */
@@ -47,5 +50,6 @@ export async function GET(request: Request) {
     summary.intern.users++;
     summary.intern[(await syncIntern(userId, { force: true })).status]++;
   }
-  return Response.json(summary);
+  const ai = aiEnabled ? await generateBriefings(await briefingUserIds()) : "disabled";
+  return Response.json({ ...summary, ai });
 }

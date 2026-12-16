@@ -70,6 +70,14 @@ function Item({ item }: { item: CalendarItem }) {
       </li>
     );
   }
+  // A study-group session copy is read-only: it links to its group, where sessions are edited.
+  if (item.source === "group" && item.url) {
+    return (
+      <li className={cls}>
+        <Link href={item.url}>{label}</Link>
+      </li>
+    );
+  }
   return (
     <li className={cls}>
       {item.url ? (
@@ -146,10 +154,24 @@ export default async function CalendarPage({
         </div>
       </header>
 
-      <p className="muted small legend">
-        <span className="swatch mcv" /> MCV deadline <span className="swatch hub" /> Your event{" "}
-        <span className="swatch gcal" /> Google Calendar <span className="swatch talent" /> Talent
-        Journey ·{" "}
+      <ul className="legend" aria-label="Legend">
+        <li>
+          <span className="swatch mcv" /> MCV deadline
+        </li>
+        <li>
+          <span className="swatch hub" /> Your event
+        </li>
+        <li>
+          <span className="swatch gcal" /> Google Calendar
+        </li>
+        <li>
+          <span className="swatch talent" /> Talent Journey
+        </li>
+        <li>
+          <span className="swatch group" /> Study group
+        </li>
+      </ul>
+      <p className="muted small">
         {googleLinked ? (
           gcalState?.status === "error" ? (
             <Link href="/settings" className="error">

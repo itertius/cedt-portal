@@ -18,3 +18,15 @@ export function isEmailAllowed(email: string | null | undefined, list = parseAll
   const domain = e.slice(at);
   return list.some((entry) => (entry.startsWith("@") ? entry === domain : entry === e));
 }
+
+/**
+ * Gates for paid or privileged features (AI_ALLOWED_EMAILS, MODERATOR_EMAILS). Only a verified
+ * email counts (Google-verified, or a student ID proven by CU-SSO): MCV and CEDT emails are
+ * unverified. An empty list means nobody (fail closed).
+ */
+export function verifiedEmailAllowed(
+  user: { email?: string | null; emailVerified?: boolean | null } | null | undefined,
+  raw: string | undefined,
+) {
+  return user?.emailVerified === true && isEmailAllowed(user.email, parseAllowlist(raw ?? ""));
+}

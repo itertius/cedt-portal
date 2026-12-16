@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { after } from "next/server";
 import { Nav } from "@/components/nav";
+import { getBriefing } from "@/lib/ai/briefing";
+import { aiEnabled } from "@/lib/ai/client";
+import { aiAllowed } from "@/lib/ai/gate";
 import { getSession } from "@/lib/auth";
 import { getDashboard } from "@/lib/dashboard";
 import { commitSha, deployEnv } from "@/lib/env";
@@ -17,10 +20,10 @@ export default async function Home() {
 
   if (!session) {
     return (
-      <main className="shell">
+      <main className="shell hero">
         <h1>CEDT Hub</h1>
         <div className="stack">
-          <p>
+          <p className="lead">
             One login for MyCourseVille, Grader, Talent Journey, Intern Portal, Nisitez and ICES.
           </p>
           <Link className="button" href="/login">
@@ -32,7 +35,11 @@ export default async function Home() {
     );
   }
 
-  const data = await getDashboard(session.user.id);
+  const ai = aiEnabled && aiAllowed(session.user);
+  const [data, briefing] = await Promise.all([
+    getDashboard(session.user.id),
+    ai ? getBriefing(session.user.id) : null,
+  ]);
   const stale =
     !data.sync?.lastSyncedAt || Date.now() - data.sync.lastSyncedAt.getTime() > MCV_STALE_AFTER_MS;
   if (stale && data.sync?.status !== "running") {
@@ -49,7 +56,7 @@ export default async function Home() {
   return (
     <main className="shell wide">
       <Nav active="/" />
-      <Dashboard name={session.user.name} data={data} />
+      <Dashboard name={session.user.name} data={data} ai={ai} briefing={briefing} />
       <div className="stack">
         <SignOutButton />
       </div>

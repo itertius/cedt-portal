@@ -3,6 +3,7 @@ import {
   fetchGraderProblems,
   GraderError,
   graderLogin,
+  inProgressProblems,
   normalizeGraderProblems,
   problemState,
 } from "./index";
@@ -20,19 +21,19 @@ describe("CEDT Grader", () => {
       Response.json({
         token: "jwt.abc",
         expires_at: "2026-11-27T12:00:00Z",
-        user: { id: 7, login: "6630000021", full_name: "Test" },
+        user: { id: 7, login: "6900000001", full_name: "Test" },
       }),
     ) as unknown as typeof fetch;
-    const r = await graderLogin("6630000021", "pw", fetchImpl);
+    const r = await graderLogin("6900000001", "pw", fetchImpl);
     expect(r).toEqual({
       token: "jwt.abc",
       expiresAt: new Date("2026-11-27T12:00:00Z"),
-      user: { id: 7, login: "6630000021", fullName: "Test" },
+      user: { id: 7, login: "6900000001", fullName: "Test" },
     });
     const [url, init] = calls(fetchImpl)[0] ?? [];
     expect(url).toBe("http://localhost:4340/api/v1/auth/login");
     expect(init?.method).toBe("POST");
-    expect(JSON.parse(String(init?.body))).toEqual({ login: "6630000021", password: "pw" });
+    expect(JSON.parse(String(init?.body))).toEqual({ login: "6900000001", password: "pw" });
   });
 
   it("surfaces the server's error text and status (no retry)", async () => {
@@ -108,5 +109,19 @@ describe("CEDT Grader", () => {
       status: 401,
       message: "Token has expired",
     });
+  });
+
+  it("in progress: submitted and below full marks; untouched and solved problems are not", () => {
+    const p = (id: number, bestScore: number | null, submissionCount: number) => ({
+      id,
+      bestScore,
+      submissionCount,
+    });
+    expect(
+      inProgressProblems([p(1, 100, 2), p(2, 40, 3), p(3, null, 0), p(4, null, 1), p(5, 0, 0)]).map(
+        (x) => x.id,
+      ),
+    ).toEqual([2, 4]);
+    expect(inProgressProblems([])).toEqual([]);
   });
 });

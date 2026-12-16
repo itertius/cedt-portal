@@ -1,20 +1,28 @@
 import { PLATFORMS } from "@cedt-hub/connectors";
 import { GRADER_HOME, graderProblemUrl } from "@cedt-hub/connectors/grader";
-import { TALENT_HOME } from "@cedt-hub/connectors/talent";
+import { TALENT_HOME, TALENT_REQUESTS_URL, talentStatusLabel } from "@cedt-hub/connectors/talent";
 import Link from "next/link";
+import type { Briefing } from "@/lib/ai/briefing";
+import { formatDayKey, todayKey } from "@/lib/calendar/time";
 import type { getDashboard } from "@/lib/dashboard";
 import { formatDue, relative } from "@/lib/format";
-import { SyncButton, TaskCheckbox } from "./dashboard-client";
+import { MarkSeen, SyncButton, TaskCheckbox } from "./dashboard-client";
 
 type Data = Awaited<ReturnType<typeof getDashboard>>;
 type Task = Data["upcoming"][number];
+
+const platformHosts = new Set(PLATFORMS.map((p) => new URL(p.url).hostname));
+
+/** Nisitez links not already in the launcher (stored links are http/https only). */
+const importedLinks = (links: Data["nisitez"]["links"]) =>
+  links.filter((l) => !platformHosts.has(new URL(l.url).hostname));
 
 function TaskRow({ t, now }: { t: Task; now: Date }) {
   const done = t.completedAt !== null;
   return (
     <li className={done ? "task done" : "task"}>
       <TaskCheckbox id={t.id} done={done} title={t.title} />
-      <span className="tag">{t.source.toUpperCase()}</span>
+      <span className={`tag src-${t.source}`}>{t.source.toUpperCase()}</span>
       <span className="task-title">
         {t.url ? (
           <a href={t.url} target="_blank" rel="noreferrer">
@@ -64,7 +72,144 @@ function TaskList({
   );
 }
 
-export function Dashboard({ name, data }: { name: string; data: Data }) {
+function NisitezBanner({ forms }: { forms: Data["nisitez"]["newForms"] }) {
+  if (forms.length === 0) return null;
+  return (
+    <section className="card alert" aria-labelledby="nisitez-new-h">
+      <h2 id="nisitez-new-h">
+        New Nisitez forms <span className="muted">{forms[0]?.total ?? forms.length}</span>
+      </h2>
+      <ul className="tasks">
+        {forms.map((f) => (
+          <li key={f.uuid} className="task activity">
+            <span className="tag">NISITEZ</span>
+            <span className="task-title">
+              <a href={f.url} target="_blank" rel="noreferrer">
+                {f.title}
+              </a>
+            </span>
+            {f.sentOn ? <span className="due">sent {formatDayKey(f.sentOn)}</span> : null}
+          </li>
+        ))}
+      </ul>
+      <MarkSeen source="nisitez" label="Nisitez forms" />
+    </section>
+  );
+}
+
+function TalentUpdates({ talent }: { talent: Data["talent"] }) {
+  if (!talent?.updates.length) return null;
+  return (
+    <section className="card alert" aria-labelledby="talent-updates-h">
+      <h2 id="talent-updates-h">Talent updates</h2>
+      <ul className="tasks">
+        {talent.updates.map((r) => (
+          <li key={r.id} className="task activity">
+            <span className="tag src-talent">TALENT</span>
+            <span className="task-title">
+              <a href={TALENT_REQUESTS_URL} target="_blank" rel="noreferrer">
+                {r.topic}
+              </a>
+            </span>
+            <span className="due">{talentStatusLabel(r.step)}</span>
+          </li>
+        ))}
+      </ul>
+      <MarkSeen source="talent" label="Talent updates" />
+    </section>
+  );
+}
+
+function TalentScore({ talent }: { talent: Data["talent"] }) {
+  const pending = talent
+    ? [
+        talent.review ? `${talent.review} under review` : null,
+        talent.draft ? `${talent.draft} draft` : null,
+      ].filter(Boolean)
+    : [];
+  return (
+    <section className="card" aria-labelledby="talent-score-h">
+      <h2 id="talent-score-h">
+        Talent score
+        {talent ? (
+          <span className="muted">
+            {" "}
+            {talent.semester.year}/{talent.semester.sequence}
+          </span>
+        ) : null}
+      </h2>
+      {talent ? (
+        <>
+          <p>
+            <strong>{talent.points}</strong> points this term
+            {pending.length ? <span className="muted"> · {pending.join(" · ")}</span> : null}
+          </p>
+          <p className="small">
+            <a href={TALENT_REQUESTS_URL} target="_blank" rel="noreferrer">
+              Open score requests ↗
+            </a>
+          </p>
+        </>
+      ) : (
+        <p className="muted">
+          Visit Talent Journey with the extension installed to see your score.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Clubs({ clubs }: { clubs: Data["clubs"] }) {
+  if (clubs.length === 0) return null;
+  return (
+    <section className="card" aria-labelledby="clubs-h">
+      <h2 id="clubs-h">
+        Clubs recruiting <span className="muted">{clubs.length}</span>
+      </h2>
+      <ul className="apps">
+        {clubs.map((c) => (
+          <li key={c.name}>
+            <a href={c.url ?? TALENT_HOME} target="_blank" rel="noreferrer">
+              <strong>{c.name}</strong> ↗
+            </a>
+            {c.description ? <span className="muted"> · {c.description}</span> : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function BriefingCard({ briefing, now }: { briefing: Briefing | null; now: Date }) {
+  const today = todayKey(now);
+  return (
+    <section className="card" aria-labelledby="briefing-h">
+      <h2 id="briefing-h">
+        Today's briefing <span className="muted">{formatDayKey(today)}</span>
+      </h2>
+      {briefing?.date === today ? (
+        <p className="msg">{briefing.text}</p>
+      ) : (
+        <p className="muted">No briefing yet. It's written each morning.</p>
+      )}
+      <Link className="button small" href={`/assistant?q=${encodeURIComponent("Plan my week")}`}>
+        Plan my week
+      </Link>
+    </section>
+  );
+}
+
+export function Dashboard({
+  name,
+  data,
+  ai = false,
+  briefing = null,
+}: {
+  name: string;
+  data: Data;
+  ai?: boolean;
+  briefing?: Briefing | null;
+}) {
   const now = new Date();
   const { sync } = data;
   return (
@@ -83,6 +228,12 @@ export function Dashboard({ name, data }: { name: string; data: Data }) {
           <SyncButton />
         </p>
       </header>
+
+      <NisitezBanner forms={data.nisitez.newForms} />
+
+      {ai ? <BriefingCard briefing={briefing} now={now} /> : null}
+
+      <TalentUpdates talent={data.talent} />
 
       <TaskList title="Overdue" tasks={data.overdue} now={now} />
       <TaskList
@@ -205,6 +356,8 @@ export function Dashboard({ name, data }: { name: string; data: Data }) {
         )}
       </section>
 
+      <TalentScore talent={data.talent} />
+
       <section className="card">
         <h2>
           CEDT activities <span className="muted">from Talent Journey</span>
@@ -215,7 +368,7 @@ export function Dashboard({ name, data }: { name: string; data: Data }) {
           <ul className="tasks">
             {data.activities.map((a) => (
               <li key={a.activityId} className="task activity">
-                <span className="tag">TALENT</span>
+                <span className="tag src-talent">TALENT</span>
                 <span className="task-title">
                   <a href={TALENT_HOME} target="_blank" rel="noreferrer">
                     {a.name}
@@ -234,6 +387,8 @@ export function Dashboard({ name, data }: { name: string; data: Data }) {
         )}
       </section>
 
+      <Clubs clubs={data.clubs} />
+
       <section className="card">
         <h2>Apps</h2>
         <ul className="apps">
@@ -244,6 +399,15 @@ export function Dashboard({ name, data }: { name: string; data: Data }) {
               </a>
               <span className="muted"> · {p.description}</span>
               {p.integration === "sync" ? <span className="tag">synced</span> : null}
+            </li>
+          ))}
+          {importedLinks(data.nisitez.links).map((l) => (
+            <li key={l.url}>
+              <a href={l.url} target="_blank" rel="noreferrer">
+                <strong>{l.title}</strong> ↗
+              </a>
+              {l.description ? <span className="muted"> · {l.description}</span> : null}
+              <span className="tag">from Nisitez</span>
             </li>
           ))}
         </ul>

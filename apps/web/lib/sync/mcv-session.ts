@@ -1,5 +1,13 @@
 import "server-only";
 import {
+  AlphaAuthError,
+  type AlphaSnapshot,
+  type AlphaTokens,
+  alphaLogin,
+  alphaRefresh,
+  fetchAlphaSnapshot,
+} from "@cedt-hub/connectors/mcv-alpha";
+import {
   buildSessionSnapshot,
   exportSession,
   fetchPanel,
@@ -31,6 +39,10 @@ interface McvLoginSecret {
   lastLoginFailedAt?: number | null;
   /** Set after MCV rejects the password: no more logins until the user updates it. */
   blocked: boolean;
+  /** MyCourseVille Alpha tokens, got with the MCV session (no password post). */
+  alpha?: AlphaTokens | null;
+  /** Which data source wrote the current MCV rows. Alpha ids may differ from the panel's. */
+  lastSource?: "alpha" | "panel";
 }
 
 export class McvPasswordSyncDisabledError extends Error {}
@@ -62,7 +74,17 @@ export async function connectMcvPassword(
 ) {
   if (!mcvPasswordSyncAllowed(email))
     throw new McvPasswordSyncDisabledError("Not enabled for this account");
-  const jar = await mcvLogin(username, password);
+  await storeMcvLogin(userId, username, password, await mcvLogin(username, password));
+  return syncMcvSession(userId, { force: true });
+}
+
+/** Save CUNET credentials with the session of a login that just succeeded (no second login). */
+export async function storeMcvLogin(
+  userId: string,
+  username: string,
+  password: string,
+  jar: Awaited<ReturnType<typeof mcvLogin>>,
+) {
   await writeSecret(userId, {
     u: username,
     p: password,
@@ -70,7 +92,6 @@ export async function connectMcvPassword(
     lastLoginAt: Date.now(),
     blocked: false,
   });
-  return syncMcvSession(userId, { force: true });
 }
 
 export async function hasMcvPassword(userId: string) {
@@ -102,6 +123,94 @@ export async function saveSessionSnapshot(
     );
 }
 
+/**
+ * Alpha snapshot, or null when Alpha is unavailable (the caller falls back to the panel).
+ * Uses the saved tokens, refreshes them once on a 401, and only then asks for new ones with the
+ * saved MCV session. Never logs in with the password: the panel path owns that.
+ */
+async function fetchAlpha(userId: string, secret: McvLoginSecret): Promise<AlphaSnapshot | null> {
+  const save = async (tokens: AlphaTokens | null) => {
+    secret.alpha = tokens;
+    await writeSecret(userId, secret);
+  };
+  const fresh = async () => {
+    if (secret.alpha?.refreshToken) {
+      try {
+        await save(await alphaRefresh(secret.alpha.refreshToken));
+        return;
+      } catch (err) {
+        if (!(err instanceof AlphaAuthError)) throw err;
+      }
+    }
+    if (!secret.session) throw new McvSessionExpiredError();
+    await save(await alphaLogin(await importSession(secret.session)));
+  };
+  try {
+    if (!secret.alpha) await fresh();
+    try {
+      return await fetchAlphaSnapshot(secret.alpha?.accessToken ?? "");
+    } catch (err) {
+      if (!(err instanceof AlphaAuthError)) throw err;
+      await fresh();
+      return await fetchAlphaSnapshot(secret.alpha?.accessToken ?? "");
+    }
+  } catch (err) {
+    if (err instanceof AlphaAuthError && secret.alpha) await save(null);
+    console.warn("[mcv] Alpha unavailable, using the pending panel:", (err as Error).message);
+    return null;
+  }
+}
+
+/**
+ * Delete MCV rows the new source does not list. Run only when the source switches between Alpha
+ * and the panel: their ids may differ, so the same item could otherwise show twice.
+ */
+async function dropRowsNotIn(
+  userId: string,
+  snap: { tasks: { sourceId: string }[]; courses: { sourceId: string }[] },
+) {
+  const db = getDb();
+  const keep = snap.tasks.map((t) => t.sourceId);
+  await db
+    .delete(task)
+    .where(
+      and(
+        eq(task.userId, userId),
+        eq(task.source, "mcv"),
+        keep.length > 0 ? notInArray(task.sourceId, keep) : undefined,
+      ),
+    );
+  const keepCourses = snap.courses.map((c) => c.sourceId);
+  await db
+    .delete(course)
+    .where(
+      and(
+        eq(course.userId, userId),
+        eq(course.source, "mcv"),
+        keepCourses.length > 0 ? notInArray(course.sourceId, keepCourses) : undefined,
+      ),
+    );
+}
+
+/** Save an Alpha snapshot (all assignments, exact due dates). Handed-in items are marked done. */
+export async function saveAlphaSnapshot(userId: string, snap: AlphaSnapshot, switched: boolean) {
+  if (switched) await dropRowsNotIn(userId, snap);
+  await saveMcvSnapshot(userId, snap);
+  for (const s of snap.submitted) {
+    await getDb()
+      .update(task)
+      .set({ completedAt: s.at ?? new Date() })
+      .where(
+        and(
+          eq(task.userId, userId),
+          eq(task.source, "mcv"),
+          eq(task.sourceId, s.sourceId),
+          isNull(task.completedAt),
+        ),
+      );
+  }
+}
+
 export async function syncMcvSession(
   userId: string,
   opts: { force?: boolean } = {},
@@ -118,6 +227,21 @@ export async function syncMcvSession(
 
   try {
     if (secret.blocked) throw new McvWrongPasswordError();
+    const alpha = await fetchAlpha(userId, secret);
+    if (alpha) {
+      await saveAlphaSnapshot(userId, alpha, secret.lastSource !== "alpha");
+      if (secret.lastSource !== "alpha") {
+        secret.lastSource = "alpha";
+        await writeSecret(userId, secret);
+      }
+      await releaseLock(userId, "mcv", null);
+      return {
+        status: "ok",
+        courses: alpha.courses.length,
+        tasks: alpha.tasks.length - alpha.submitted.length,
+        failedCourses: 0,
+      };
+    }
     let items: Awaited<ReturnType<typeof fetchPanel>>;
     try {
       if (!secret.session) throw new McvSessionExpiredError();
@@ -144,7 +268,12 @@ export async function syncMcvSession(
       }
     }
     const snap = await buildSessionSnapshot(items);
+    if (secret.lastSource === "alpha") await dropRowsNotIn(userId, snap);
     await saveSessionSnapshot(userId, snap);
+    if (secret.lastSource !== "panel") {
+      secret.lastSource = "panel";
+      await writeSecret(userId, secret);
+    }
     await releaseLock(userId, "mcv", null);
     return {
       status: "ok",

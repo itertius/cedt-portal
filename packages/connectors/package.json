@@ -10,16 +10,18 @@
     "./talent": "./src/talent/index.ts",
     "./grader": "./src/grader/index.ts",
     "./intern": "./src/intern/index.ts",
+    "./nisitez": "./src/nisitez/index.ts",
     "./cedt-idp": "./src/cedt-idp/index.ts",
-    "./mcv-session": "./src/mcv-session/index.ts"
+    "./mcv-session": "./src/mcv-session/index.ts",
+    "./mcv-alpha": "./src/mcv-alpha/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "devDependencies": {
-    "@types/node": "^24.19.4",
-    "typescript": "^5.9.3",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
     "vitest": "5.1.2"
   },
   "dependencies": {

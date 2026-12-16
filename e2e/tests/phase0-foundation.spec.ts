@@ -20,7 +20,7 @@ test.describe("Phase 0 · foundation", () => {
     expect(icon.ok()).toBe(true);
   });
 
-  for (const path of ["/calendar", "/notes", "/settings"]) {
+  for (const path of ["/calendar", "/notes", "/assistant", "/settings"]) {
     test(`${path} requires login`, async ({ page }) => {
       await page.goto(path);
       await expect(page).toHaveURL(/\/login$/);

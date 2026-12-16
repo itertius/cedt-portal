@@ -9,9 +9,9 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
-    "@types/node": "^24.19.4",
-    "postgres": "4.1.1",
-    "typescript": "^5.9.3"
+    "@playwright/test": "1.65.2",
+    "@types/node": "^26.6.11",
+    "postgres": "4.2.0",
+    "typescript": "^7.0.2"
   }
 }

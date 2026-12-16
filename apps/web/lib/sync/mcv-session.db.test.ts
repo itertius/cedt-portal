@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getCredential, saveCredential } from "../connectors/credentials";
 import { getDb } from "../db";
 import { mcvPasswordSyncAllowed } from "../mcv/password-sync";
-import { saveSessionSnapshot } from "./mcv-session";
+import { saveAlphaSnapshot, saveSessionSnapshot } from "./mcv-session";
 
 describe("CUNET password sync gate", () => {
   it("needs both a listed email and a separate 32+ char key", () => {
@@ -84,6 +84,25 @@ run("CUNET session sync (database)", () => {
     expect(after.find((r) => r.id === "A")?.done).toBeNull();
     expect(after.find((r) => r.id === "B")?.done).not.toBeNull();
     expect(after.find((r) => r.id === "C")?.done).toBeNull();
+  });
+
+  it("Alpha: replaces panel rows on the switch, keeps exact due dates, marks hand-ins done", async () => {
+    const handedIn = new Date("2026-11-26T10:00:00Z");
+    await saveAlphaSnapshot(
+      userId,
+      {
+        courses: [course],
+        tasks: [item("A", at(48)), item("D", at(72))],
+        fetchedCourses: ["85196"],
+        failedCourses: [],
+        submitted: [{ sourceId: "D", at: handedIn }],
+      },
+      true,
+    );
+    const after = await rows();
+    expect(after.map((r) => r.id)).toEqual(["A", "D"]); // B and C were panel-only rows
+    expect(after.find((r) => r.id === "D")?.done).toEqual(handedIn);
+    expect(after.find((r) => r.id === "A")?.done).toBeNull();
   });
 
   it("the stored login is encrypted with the separate key, unreadable with the auth secret", async () => {

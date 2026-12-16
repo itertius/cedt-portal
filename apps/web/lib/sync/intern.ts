@@ -15,6 +15,7 @@ import { deleteCredential, getCredential, saveCredential } from "../connectors/c
 import { getDb } from "../db";
 import { likePattern } from "../notes/notes";
 import { acquireLock, getSyncState, releaseLock } from "./lock";
+import { saveTaskSnapshot } from "./tasks";
 
 const { internship, syncState, task } = schema;
 export const INTERN_STALE_AFTER_MS = 30 * 60 * 1000;
@@ -97,34 +98,18 @@ export async function saveInternData(
     }
 
     // Session deadlines become tasks (the user's "done" is kept, as with MCV).
-    if (allDeadlines.length > 0) {
-      await tx
-        .insert(task)
-        .values(
-          allDeadlines.map((d) => ({
-            userId,
-            source: "intern" as const,
-            sourceId: d.sourceId,
-            title: d.title,
-            dueAt: d.dueAt,
-            url: INTERN_HOME,
-          })),
-        )
-        .onConflictDoUpdate({
-          target: [task.userId, task.source, task.sourceId],
-          set: { title: sql`excluded.title`, dueAt: sql`excluded.due_at`, updatedAt: new Date() },
-        });
-    }
-    const keepTasks = allDeadlines.map((d) => d.sourceId);
-    await tx
-      .delete(task)
-      .where(
-        and(
-          eq(task.userId, userId),
-          eq(task.source, "intern"),
-          keepTasks.length ? notInArray(task.sourceId, keepTasks) : undefined,
-        ),
-      );
+    await saveTaskSnapshot(
+      userId,
+      "intern",
+      allDeadlines.map((d) => ({
+        sourceId: d.sourceId,
+        title: d.title,
+        dueAt: d.dueAt,
+        url: INTERN_HOME,
+      })),
+      { onMissing: "delete" },
+      tx,
+    );
   });
 }
 

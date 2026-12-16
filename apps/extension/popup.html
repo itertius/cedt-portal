@@ -9,7 +9,10 @@
     <h1>CEDT Hub</h1>
 
     <section id="unpaired" hidden>
-      <p>Connect this browser to your hub. Your Intern Portal session will then sync by itself.</p>
+      <p>
+        Connect this browser to your hub. Your Intern Portal session, Talent Journey score requests
+        and Nisitez forms will then sync while you use them.
+      </p>
       <label>
         Hub
         <select id="hub">
@@ -25,10 +28,9 @@
 
     <section id="paired" hidden>
       <p id="who"></p>
-      <p id="intern-status" role="status"></p>
+      <ul id="platforms" class="platforms" aria-label="Platforms"></ul>
       <div class="row">
         <button id="sync" type="button">Sync now</button>
-        <button id="open-portal" type="button" class="secondary" hidden>Open Intern Portal</button>
       </div>
       <button id="disconnect" type="button" class="secondary">Disconnect</button>
     </section>
@@ -39,6 +41,12 @@
         Intern Portal address
         <input id="portal" type="url" />
       </label>
+      <div id="origins"></div>
+      <label class="check">
+        <input id="preview" type="checkbox" />
+        Read Talent Journey and Nisitez (preview)
+      </label>
+      <p id="advanced-error" class="error" role="alert"></p>
       <button id="save-portal" type="button" class="secondary">Save</button>
     </details>
 

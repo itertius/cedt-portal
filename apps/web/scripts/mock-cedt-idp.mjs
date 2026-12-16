@@ -10,7 +10,7 @@ const PORT = Number(process.env.MOCK_CEDT_IDP_PORT ?? 4060);
 let profile = {
   userId: "cedt-u-001",
   userType: "CEDT_STUDENT",
-  studentId: "6630000021",
+  studentId: "6900000001",
   firstNameTh: "สมชาย",
   firstNameEn: "Somchai",
   lastNameTh: "ใจดี",

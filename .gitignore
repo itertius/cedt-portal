@@ -11,3 +11,6 @@ next-env.d.ts
 .env*.local
 .DS_Store
 .playwright-mcp/
+
+# e2e app server log
+e2e/server.log

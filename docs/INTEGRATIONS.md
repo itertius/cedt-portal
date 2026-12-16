@@ -93,11 +93,62 @@ Data:
 
 The OAuth sync (when a client exists) takes precedence over this for any user who logged in with MCV.
 
+### MyCourseVille Alpha (preferred data source for the CUNET session)
+
+Found in the public web bundle of `alpha.mycourseville.com` v0.16.9 (see `docs/discovery/mcv-alpha-findings.md`).
+Alpha is unofficial for us, so the panel above stays as the fallback.
+
+- Token: the saved MCV session cookie gets a code from `/api/oauth/authorize` with Alpha's own
+  client id (a redirect with a code, no password post). `POST api-v2.alpha.mycourseville.com/v2/auth/login`
+  `{code}` returns an access and refresh token, kept in the encrypted login secret. A 401 refreshes once, then asks again with the session.
+- Data: `/v2/me/semesters` (default term), `/v2/student/courses`, and `/v2/student/assignments?filter=`
+  for each of `TO_DO_THIS_WEEK`, `TO_DO_LATER`, `OVERDUE`, `SUBMITTED`. This gives exact due dates and `isSubmitted`.
+- All or nothing: any failed or malformed list throws and the panel is used instead; a partial snapshot is never saved.
+- Ids may differ from the panel's. The first sync after switching source deletes MCV rows the new source does not list.
+- Local mock: `MCV_ALPHA_BASE_URL` points at `mock-mcv.mjs`; enable it with `PUT /__test/alpha {"enabled":true}`.
+
+## Hub login: CUNET and Google (2026-12)
+
+MCV OAuth and CEDT IDP both wait for a client, so two invite-only paths log people in today.
+Both are gated by `ALLOWED_EMAILS`.
+
+**Log in with CUNET** (`POST /api/auth/sign-in/cunet`, `apps/web/lib/auth/cunet.ts`):
+
+1. The student ID must be 10 digits. The hub email is `<id>@student.chula.ac.th`.
+2. The email must be on `ALLOWED_EMAILS` **before** anything is sent to MCV, so an uninvited
+   student's password never leaves the hub.
+3. The password is checked by the same CU-SSO login as the MCV sync above (`mcvLogin`). A wrong
+   password, an uninvited ID and a CU-SSO failure all return the same 401, so the answer never
+   tells which IDs are invited. Neither the request body nor the error text is logged.
+4. The `cunet` account is found by student ID, then by email, otherwise a user is created with
+   `emailVerified: true` (CU-SSO proved the ID).
+5. If MCV password sync is on for the email (`MCV_PASSWORD_SYNC_EMAILS` and
+   `CREDENTIAL_ENCRYPTION_KEY`), the password and the login's own MCV session are stored
+   encrypted and MCV syncs in the background, with no second login. Otherwise nothing is stored.
+
+Rate limits: 5 per minute per IP (Better Auth `customRules`, turned on in every environment),
+and 5 attempts per 10-digit ID per 15 minutes (stored in `app_state`, shared by all instances; a
+successful login resets it). The ID is counted before the invite check, so invited and uninvited
+IDs both get 429 on the 6th try. Accepted gap: an uninvited ID fails at once while an invited one
+waits for the CU-SSO round trip, so response timing can still hint which IDs are invited. Better Auth's IP store is in memory, so on Vercel it is per
+instance; the per-ID limit is the real brute-force guard. List specific student IDs in
+`ALLOWED_EMAILS`, not the whole `@student.chula.ac.th` domain.
+
+**Log in with Google:** a new account needs an email Google reports as verified and that is on
+`ALLOWED_EMAILS`. Every Google login re-checks the list, so removing an email locks it out of new
+logins. Placeholder `*.invalid` users (MCV / CEDT accounts that linked Google for Calendar) are
+exempt. **Known gap:** removing an email (Google or CUNET) does not end sessions that are already
+open. A session lasts 7 days but renews daily while it is used, so an active user keeps access
+indefinitely, and a CUNET user's stored MCV credential keeps syncing. To cut someone off, delete
+their rows in `session` and their `mcv` row in `connector_credential`.
+
 ## Per platform
 
 ### MyCourseVille
 
-- **Status:** ✅ official OAuth, built (Phase 0–1).
+- **Status:** official OAuth sync built (Phase 0–1) but **off**: it needs an MCV OAuth client we
+  don't have, so the "Log in with MyCourseVille" button stays hidden until `MCV_CLIENT_ID` is set.
+  Data today comes through the student's CUNET login (exception above).
 - **Endpoints confirmed on GitHub:** `users/me`, `get/user/info`, `get/user/courses?detail=1`,
   `get/course/assignments?cv_cid=&detail=1`.
 - **Announcements:** no public API endpoint appears in any public project. They stay out of
@@ -169,6 +220,13 @@ The OAuth sync (when a client exists) takes precedence over this for any user wh
 - **No public projects or APIs found.**
 - **Plan:** launcher link now; extension (rank 4) in Phase 4 after looking at what data exists.
   Ask its developers (siamcodex) directly, since it is a small student-run product.
+- **Built (Phase 4, extension):** server-rendered pages, no JSON API; logged out redirects to
+  `/login`. The collector (`apps/extension/collectors/nisitez.js`) reads `/portal/inbox` (forms:
+  uuid, title, type, Thai Buddhist-era sent date, answered when the badge is `ตอบแล้ว`) and
+  `/portal/links` (the program's systems: http/https only). It never reads the `regcode` shown
+  beside a title, and never the portal home (`/portal`: grades). Unanswered forms are tasks with
+  no due date; answered or vanished ones are completed, never deleted. Details:
+  `docs/discovery/phase4-findings.md`.
 
 ### CEDT-ICES (`cedt-ices.com`)
 
@@ -182,7 +240,7 @@ The OAuth sync (when a client exists) takes precedence over this for any user wh
 | Platform                  | Best method                                                 | Rank      | When                                                                      |
 | ------------------------- | ----------------------------------------------------------- | --------- | ------------------------------------------------------------------------- |
 | Hub login                 | **CEDT IDP OAuth** (ask for a client)                       | 1         | **Built** behind `CEDT_IDP_CLIENT_ID` (Phase 1.5); waiting for the client |
-| MyCourseVille             | Official OAuth + public API                                 | 1         | Built                                                                     |
+| MyCourseVille             | Official OAuth + public API; CUNET login meanwhile          | 1 / 5     | OAuth built, waiting for a client; **CUNET login live**                   |
 | Talent Journey activities | Public `/api/v2/home/bootstrap`                             | 2         | **Built** (Phase 1.5)                                                     |
 | Intern Portal             | Cookie paste → extension → IDP token                        | 3 → 4 → 1 | **Built**: cookie paste and the browser extension (automatic)             |
 | Grader                    | `/api/v1` JWT from a one-time login (password never stored) | 3         | **Built** (Phase 1.5)                                                     |

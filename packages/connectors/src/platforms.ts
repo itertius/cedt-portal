@@ -6,7 +6,7 @@ export interface Platform {
   /** Where "Open" takes the user. */
   url: string;
   description: string;
-  /** "sync": the hub pulls its data. "link": launcher only, for now. */
+  /** "sync": the hub gets its data (server sync or the browser extension). "link": launcher only. */
   integration: "sync" | "link";
 }
 
@@ -24,28 +24,28 @@ export const PLATFORMS: readonly Platform[] = [
     name: "CEDT Grader",
     url: "https://cedt-grader.nattee.net/main/list",
     description: "Programming problems and scores",
-    integration: "link",
+    integration: "sync",
   },
   {
     id: "talent",
     name: "Talent Journey",
     url: "https://talent.cedt.community/",
     description: "Skills and career journey",
-    integration: "link",
+    integration: "sync",
   },
   {
     id: "intern",
     name: "CEDT Intern Portal",
     url: "https://cedtintern.cp.eng.chula.ac.th/",
     description: "Internship applications",
-    integration: "link",
+    integration: "sync",
   },
   {
     id: "nisitez",
     name: "Nisitez",
     url: "https://nisitez.siamcodex.com/login",
     description: "Student services",
-    integration: "link",
+    integration: "sync",
   },
   {
     id: "ices",

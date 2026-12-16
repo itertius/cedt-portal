@@ -46,3 +46,37 @@ export async function getSyncState(userId: string, source: SyncSource) {
     .where(and(eq(syncState.userId, userId), eq(syncState.source, source)));
   return row ?? null;
 }
+
+/** sync_state.lastError when the extension reported the user logged out of the platform. */
+export const LOGGED_OUT = "logged-out";
+
+/**
+ * Claim a user's ingest slot for a source: at most one accepted ingest per `gapMs`, never two at
+ * once. Call it only for a valid payload; releaseLock records the result.
+ * A logged-in report is not held back by a logged-out one: the user just logged in, and the
+ * extension does not re-send a throttled payload.
+ */
+export async function acquireIngestSlot(
+  userId: string,
+  source: SyncSource,
+  gapMs: number,
+  loggedIn: boolean,
+) {
+  const now = new Date();
+  const rows = await getDb()
+    .insert(syncState)
+    .values({ userId, source, status: "running", startedAt: now })
+    .onConflictDoUpdate({
+      target: [syncState.userId, syncState.source],
+      set: { status: "running", startedAt: now },
+      setWhere: or(
+        isNull(syncState.startedAt),
+        lt(syncState.startedAt, new Date(now.getTime() - gapMs)),
+        loggedIn
+          ? and(eq(syncState.lastError, LOGGED_OUT), sql`${syncState.status} <> 'running'`)
+          : undefined,
+      ),
+    })
+    .returning({ userId: syncState.userId });
+  return rows.length > 0;
+}

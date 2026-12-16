@@ -1,22 +1,35 @@
 {
   "manifest_version": 3,
   "name": "CEDT Hub",
-  "version": "0.1.0",
-  "description": "Keeps your CEDT Intern Portal session synced with your CEDT Hub, so you never paste a cookie.",
-  "permissions": ["cookies", "storage", "alarms"],
+  "version": "0.2.0",
+  "description": "Syncs your CEDT Intern Portal session, Talent Journey score requests and Nisitez forms with your CEDT Hub.",
+  "permissions": ["cookies", "storage", "alarms", "scripting"],
   "host_permissions": [
     "https://cedtintern.cp.eng.chula.ac.th/*",
+    "https://talent.cedt.community/*",
+    "https://nisitez.siamcodex.com/*",
     "https://hub.witsanupong-kolakul.com/*",
     "https://dev.hub.witsanupong-kolakul.com/*",
     "http://localhost/*"
   ],
-  "background": { "service_worker": "background.js", "type": "module" },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
   "action": {
     "default_title": "CEDT Hub",
     "default_popup": "popup.html",
-    "default_icon": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" }
+    "default_icon": {
+      "16": "icons/16.png",
+      "48": "icons/48.png",
+      "128": "icons/128.png"
+    }
   },
-  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
   "content_scripts": [
     {
       "matches": [

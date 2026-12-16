@@ -3,6 +3,8 @@ import {
   fetchGraderProblems,
   GraderError,
   graderLogin,
+  graderProblemUrl,
+  inProgressProblems,
   type NormalizedGraderProblem,
   problemState,
 } from "@cedt-hub/connectors/grader";
@@ -11,8 +13,9 @@ import { and, desc, eq, notInArray, sql } from "@cedt-hub/db/orm";
 import { deleteCredential, getCredential, saveCredential } from "../connectors/credentials";
 import { getDb } from "../db";
 import { acquireLock, getSyncState, releaseLock } from "./lock";
+import { saveTaskSnapshot } from "./tasks";
 
-const { graderProblem, syncState } = schema;
+const { graderProblem, syncState, task } = schema;
 export const GRADER_STALE_AFTER_MS = 30 * 60 * 1000;
 
 export type GraderSyncResult =
@@ -64,6 +67,18 @@ export async function saveGraderProblems(userId: string, problems: NormalizedGra
           keep.length ? notInArray(graderProblem.problemId, keep) : undefined,
         ),
       );
+    // Started but unsolved problems are tasks; solving one (or it disappearing) drops its task.
+    await saveTaskSnapshot(
+      userId,
+      "grader",
+      inProgressProblems(problems).map((p) => ({
+        sourceId: String(p.problemId),
+        title: `${p.name} (best ${p.bestScore ?? 0}/100)`,
+        url: graderProblemUrl(p.problemId),
+      })),
+      { onMissing: "delete" },
+      tx,
+    );
   });
 }
 
@@ -106,6 +121,7 @@ export async function disconnectGrader(userId: string) {
   const db = getDb();
   await deleteCredential(userId, "grader");
   await db.delete(graderProblem).where(eq(graderProblem.userId, userId));
+  await db.delete(task).where(and(eq(task.userId, userId), eq(task.source, "grader")));
   await db
     .delete(syncState)
     .where(and(eq(syncState.userId, userId), eq(syncState.source, "grader")));

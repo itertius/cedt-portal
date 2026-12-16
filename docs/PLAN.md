@@ -44,7 +44,7 @@ Rules:
 - **Jobs**: one `/api/cron/sync` route called by Vercel Cron (phase 1). On self-host, a system cron or a `worker` container calls the same route. An `sync_jobs` table handles locking and retry.
 - **Realtime (community)**: Postgres LISTEN/NOTIFY through SSE on self-host. Phase 1 uses polling, or the Supabase Realtime/Pusher free tier behind an interface.
 - **AI**: Anthropic TypeScript SDK (`@anthropic-ai/sdk`), model `claude-opus-5-5`, adaptive thinking, effort `low` for chat and `medium` for planning, streaming, server-side `fallbacks: "default"`. Tool loop uses SDK Tool Runner (`client.beta.messages.toolRunner` + `betaZodTool`) because every tool is a call into our own DB/APIs and must run inside the request. (Alternative: Managed Agents, where Anthropic hosts the loop. It is beta and bills runtime. Not needed now.)
-- **Extension**: Chrome MV3 (Plasmo or WXT), content scripts per platform, token-auth to hub API.
+- **Extension**: plain Chrome MV3 (no framework or bundler: `apps/extension` is hand-written JS), content scripts per platform, token-auth to hub API.
 - **Infra**:
   - Phase 1: Vercel (app) + Neon (DB) + Cloudflare (DNS for the domain, R2 for file uploads).
   - Later: `docker-compose` (app, worker, postgres, caddy) on the Solution Club server.
@@ -119,9 +119,19 @@ interface Connector {
    - Chat with tools: `list_tasks`, `list_events`, `find_free_slots`, `create_event`, `create_task`, `plan_study_blocks`, `search_notes`, `summarize_announcements`, `draft_post`.
    - Write tools return a preview and need a user confirm click before commit.
    - Daily briefing (cron): "today/this week" summary of deadlines.
+   - **As built (Phase 3)**, deviations from the above:
+     - Code lives in `apps/web/lib/ai/`, not `packages/ai`: every tool calls server-only helpers in `apps/web/lib`, which a package can't import.
+     - No streaming: one awaited Tool Runner per turn (`max_iterations: 8`). Effort is `low` for every turn, "Plan my week" included (not `medium`). Switch to `stream: true` if replies feel slow.
+     - The assistant is a page, `/assistant` (Nav link), not a slide-over on every page. The dashboard's "Plan my week" link prefills it (`?q=`); the student still presses Send.
+     - Confirm cards have Confirm and Dismiss (no Edit). Proposals are rows in `ai_action`; nothing is written until Confirm.
+     - Built tools: `list_tasks`, `list_events`, `find_free_slots`, `search_notes`, `create_event`, `create_task`. Skipped: `summarize_announcements` (no announcements table yet), `draft_post` (Community is Phase 5), `plan_study_blocks` (the model does it with `find_free_slots` + `create_event`).
+     - One rolling thread per user (`ai_message`, "New chat" clears it). Each turn sends at most the last 20 messages, starting at a typed user turn; thinking blocks of trimmed history are dropped server-side (`prefix_mismatch_behavior: "drop_block"`).
+     - Cost log: `ai_usage`, one row per API response, priced by the model that served it. `AI_MONTHLY_CAP_USD` (default 5) is checked before every turn and after every tool step, and fails closed on a bad value. One step can still overshoot it (up to ~$0.35 at max_tokens), and turns are serialized per user (`ai-turn:<userId>` lock in `app_state`). Also set a monthly spend limit in the Anthropic console: parallel requests can race past the check.
+     - Briefing runs in the daily cron for users who used the assistant in the last 14 days, 3 at a time, and is stored in `app_state` (`ai-briefing:<userId>`).
+     - Deferred to a later phase: the Calendar "find a 2 h slot" side panel and the Notes AI pane (summarize / quiz me / ask). The assistant page covers both for now.
 5. **Notes**:
    - Markdown editor (TipTap). Notes can attach to a course or task.
-   - Embedded with pgvector so search and "ask my notes" (RAG) work.
+   - Embedded with pgvector so search and "ask my notes" (RAG) work. **As built:** no embeddings vendor; search and "ask my notes" use Postgres `pg_trgm` substring search (Thai-aware), and `search_notes` returns the top 5 note bodies to the model.
 6. **Community**:
    - Per-course / per-cohort boards, Q&A posts, study-group events, reactions, reports.
    - Disabled or self-only in phase 1. Enabled at launch with moderation.

@@ -1,12 +1,18 @@
 import "server-only";
-import { fetchTalentActivities, type NormalizedTalentActivity } from "@cedt-hub/connectors/talent";
+import {
+  fetchTalentBootstrap,
+  type NormalizedTalentActivity,
+  type TalentClub,
+} from "@cedt-hub/connectors/talent";
 import { schema } from "@cedt-hub/db";
-import { and, asc, gt, gte, lt, notInArray, sql } from "@cedt-hub/db/orm";
+import { and, asc, eq, gt, gte, lt, notInArray, sql } from "@cedt-hub/db/orm";
 import { getDb } from "../db";
 
 const { appState, talentActivity } = schema;
 
 const STATE_KEY = "talent.synced_at";
+/** Clubs recruiting now (public, the same for everyone), as JSON. */
+const CLUBS_KEY = "talent.clubs";
 /** Public feed: refresh at most hourly, so we stay polite to Talent Journey. */
 export const TALENT_STALE_AFTER_MS = 60 * 60 * 1000;
 /** Postgres advisory lock id so only one instance fetches at a time. */
@@ -30,7 +36,11 @@ export async function talentSyncedAt(): Promise<Date | null> {
  * Guarded by a transaction-scoped advisory lock: it is released with the transaction, so it is
  * safe with connection pools (including Neon's pooler). Returns null if another save holds it.
  */
-export async function saveTalentActivities(items: NormalizedTalentActivity[], now = new Date()) {
+export async function saveTalentActivities(
+  items: NormalizedTalentActivity[],
+  now = new Date(),
+  clubs: TalentClub[] = [],
+) {
   return getDb().transaction(async (tx) => {
     const [row] = (await tx.execute(
       sql`select pg_try_advisory_xact_lock(${LOCK_ID}) as locked`,
@@ -65,13 +75,15 @@ export async function saveTalentActivities(items: NormalizedTalentActivity[], no
         ),
       )
       .returning({ id: talentActivity.activityId });
-    await tx
-      .insert(appState)
-      .values({ key: STATE_KEY, value: now.toISOString() })
-      .onConflictDoUpdate({
-        target: appState.key,
-        set: { value: now.toISOString(), updatedAt: now },
-      });
+    for (const [key, value] of [
+      [STATE_KEY, now.toISOString()],
+      [CLUBS_KEY, JSON.stringify(clubs)],
+    ]) {
+      await tx
+        .insert(appState)
+        .values({ key, value })
+        .onConflictDoUpdate({ target: appState.key, set: { value, updatedAt: now } });
+    }
     return removed.length;
   });
 }
@@ -88,8 +100,8 @@ export async function syncTalent(
     }
   }
   try {
-    const items = await fetchTalentActivities(opts.fetchImpl);
-    const removed = await saveTalentActivities(items, now);
+    const { activities: items, clubs } = await fetchTalentBootstrap(opts.fetchImpl);
+    const removed = await saveTalentActivities(items, now, clubs);
     if (removed === null) return { status: "skipped", reason: "running" };
     return { status: "ok", activities: items.length, removed };
   } catch (err) {
@@ -112,4 +124,18 @@ export async function upcomingTalentActivities(limit = 5, now = new Date()) {
     .where(gte(talentActivity.endsAt, now))
     .orderBy(asc(talentActivity.startsAt))
     .limit(limit);
+}
+
+/** Clubs recruiting now, from the last public feed sync. */
+export async function recruitingClubs(): Promise<TalentClub[]> {
+  const [row] = await getDb()
+    .select({ value: appState.value })
+    .from(appState)
+    .where(eq(appState.key, CLUBS_KEY));
+  try {
+    const clubs = JSON.parse(row?.value ?? "[]");
+    return Array.isArray(clubs) ? clubs : [];
+  } catch {
+    return [];
+  }
 }

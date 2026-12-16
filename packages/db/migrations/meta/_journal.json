@@ -64,6 +64,48 @@
       "when": 1795742809842,
       "tag": "0008_extension_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796900549491,
+      "tag": "0009_ai",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796908231523,
+      "tag": "0010_talent_score_request",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796909678168,
+      "tag": "0011_nisitez_form",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796914632451,
+      "tag": "0012_community",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796915420655,
+      "tag": "0013_study_groups",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796917069761,
+      "tag": "0014_notifications",
+      "breakpoints": true
     }
   ]
 }

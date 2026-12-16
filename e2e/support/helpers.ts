@@ -110,3 +110,37 @@ export async function dbQuery<T extends Record<string, unknown>>(
     await sql.end();
   }
 }
+
+/** A scripted reply of the mock Anthropic API (a partial Message; usage defaults are filled in). */
+export interface ClaudeReply {
+  content: Record<string, unknown>[];
+  stop_reason?: string;
+  model?: string;
+  usage?: Record<string, number>;
+}
+
+/** Forget recorded requests and queue these replies for the next POST /v1/messages calls. */
+export async function scriptClaude(request: APIRequestContext, replies: ClaudeReply[]) {
+  expect((await request.delete(`${E2E.anthropicURL}/__test/requests`)).ok()).toBe(true);
+  expect((await request.put(`${E2E.anthropicURL}/__test/script`, { data: replies })).ok()).toBe(
+    true,
+  );
+}
+
+/** Every Messages API request body the app sent since the last scriptClaude(). */
+export async function claudeRequests(
+  request: APIRequestContext,
+): Promise<{ messages: { role: string; content: unknown }[]; [k: string]: unknown }[]> {
+  return (await request.get(`${E2E.anthropicURL}/__test/requests`)).json();
+}
+
+/** Text of every tool_result block in a request (to check what data reached the model). */
+export function toolResults(body: { messages: { content: unknown }[] }): string {
+  return body.messages
+    .flatMap((m) => (Array.isArray(m.content) ? m.content : []))
+    .filter((b: { type?: string }) => b.type === "tool_result")
+    .map((b: { content?: unknown }) =>
+      typeof b.content === "string" ? b.content : JSON.stringify(b.content),
+    )
+    .join("\n");
+}
