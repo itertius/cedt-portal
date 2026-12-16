@@ -20,10 +20,10 @@ export default async function Home() {
 
   if (!session) {
     return (
-      <main className="shell">
+      <main className="shell hero">
         <h1>CEDT Hub</h1>
         <div className="stack">
-          <p>
+          <p className="lead">
             One login for MyCourseVille, Grader, Talent Journey, Intern Portal, Nisitez and ICES.
           </p>
           <Link className="button" href="/login">
