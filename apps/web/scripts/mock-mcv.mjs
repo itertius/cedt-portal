@@ -278,7 +278,8 @@ createServer(async (req, res) => {
     const code = randomUUID();
     alpha.codes.add(code);
     res.writeHead(302, {
-      Location: `${url.searchParams.get("redirect_uri")}?code=${encodeURIComponent(code)}`,
+      // Fixed target like the real client registration, never the caller's redirect_uri.
+      Location: `https://alpha.mycourseville.com/?code=${encodeURIComponent(code)}`,
     });
     return res.end();
   }
