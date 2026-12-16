@@ -93,6 +93,20 @@ Data:
 
 The OAuth sync (when a client exists) takes precedence over this for any user who logged in with MCV.
 
+### MyCourseVille Alpha (preferred data source for the CUNET session)
+
+Found in the public web bundle of `alpha.mycourseville.com` v0.16.9 (see `docs/discovery/mcv-alpha-findings.md`).
+Alpha is unofficial for us, so the panel above stays as the fallback.
+
+- Token: the saved MCV session cookie gets a code from `/api/oauth/authorize` with Alpha's own
+  client id (a redirect with a code, no password post). `POST api-v2.alpha.mycourseville.com/v2/auth/login`
+  `{code}` returns an access and refresh token, kept in the encrypted login secret. A 401 refreshes once, then asks again with the session.
+- Data: `/v2/me/semesters` (default term), `/v2/student/courses`, and `/v2/student/assignments?filter=`
+  for each of `TO_DO_THIS_WEEK`, `TO_DO_LATER`, `OVERDUE`, `SUBMITTED`. This gives exact due dates and `isSubmitted`.
+- All or nothing: any failed or malformed list throws and the panel is used instead; a partial snapshot is never saved.
+- Ids may differ from the panel's. The first sync after switching source deletes MCV rows the new source does not list.
+- Local mock: `MCV_ALPHA_BASE_URL` points at `mock-mcv.mjs`; enable it with `PUT /__test/alpha {"enabled":true}`.
+
 ## Hub login: CUNET and Google (2026-12)
 
 MCV OAuth and CEDT IDP both wait for a client, so two invite-only paths log people in today.

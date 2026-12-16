@@ -139,6 +139,40 @@ test.describe("Phase 1.5 · MyCourseVille via CUNET login", () => {
         await expect(done.getByText("Problem set 3")).toBeVisible();
       });
 
+      test("MyCourseVille Alpha: exact due dates and hand-ins; panel when Alpha is down", async () => {
+        const alpha = (enabled: boolean) =>
+          page.request.put(`${E2E.mcvURL}/__test/alpha`, { data: { enabled } });
+        await alpha(true);
+        try {
+          const start = (await stats(page)).logins;
+          await syncNow(page);
+          await expect(mcvCard(page).getByRole("status").last()).toHaveText(
+            "Synced 2 pending items.",
+          );
+          expect((await stats(page)).logins).toBe(start); // token came from the saved session
+          const rows = await dbQuery<{
+            id: string;
+            due: Date | null;
+            done: Date | null;
+            url: string;
+          }>(
+            `select t.source_id as id, t.due_at as due, t.completed_at as done, t.url from task t
+             join "user" u on u.id = t.user_id
+             where u.email = 'owner@example.com' and t.source = 'mcv' order by t.source_id`,
+          );
+          const lab6 = rows.find((r) => r.id === "50003");
+          expect(new Date(lab6?.due ?? 0).toISOString()).toBe("2027-01-08T16:59:00.000Z");
+          expect(lab6?.url).toBe("https://alpha.mycourseville.com/course/1001/assignments/50003");
+          expect(rows.find((r) => r.id === "60001")?.done).not.toBeNull();
+        } finally {
+          await alpha(false);
+        }
+        await syncNow(page);
+        await expect(mcvCard(page).getByRole("status").last()).toHaveText(
+          "Synced 1 pending items.",
+        );
+      });
+
       test("a changed password stops all logins until the user updates it", async () => {
         await page.request.put(`${E2E.mcvURL}/__test/web/password`, {
           form: { password: "new-cunet-pass" },
