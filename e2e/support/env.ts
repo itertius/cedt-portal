@@ -76,6 +76,7 @@ export const E2E = {
     // The community moderator (phase5-community.spec.ts).
     MODERATOR_EMAILS: cunetEmail(COMMUNITY.mod),
     MCV_WEB_BASE_URL: `http://localhost:${mcvPort}`,
+    MCV_ALPHA_BASE_URL: `http://localhost:${mcvPort}`,
     MCV_PASSWORD_SYNC_EMAILS: "owner@example.com, 6900000000@student.chula.ac.th",
     CREDENTIAL_ENCRYPTION_KEY: "e2e-credential-key-e2e-credential-key-0123456789",
     TALENT_BASE_URL: `http://localhost:${talentPort}`,

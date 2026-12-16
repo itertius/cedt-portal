@@ -166,8 +166,123 @@ async function handleWeb(req, res, url) {
   return false;
 }
 
+// ---- MyCourseVille Alpha (api-v2) ---------------------------------------------------------------
+// Off by default so the panel flow is what the CUNET tests see. PUT /__test/alpha {"enabled":true}
+// turns it on; {"enabled":false} makes every Alpha call fail (the sync falls back to the panel).
+const ALPHA_CLIENT_ID = "raZMrnZyw8hQAoFwjkzMV6hvoqd8bvcDD5HdfeJx";
+const alpha = { enabled: false, codes: new Set(), tokens: new Set(), refresh: new Set() };
+const iso = (s) => new Date(s * 1000).toISOString();
+const ALPHA_COURSES = [
+  {
+    courseId: 1001,
+    courseNo: "2110101",
+    title: "Computer Engineering Essentials",
+    semester: 2,
+    year: "2026",
+  },
+  { courseId: 1002, courseNo: "2301108", title: "Calculus II", semester: 2, year: "2026" },
+];
+const ALPHA_ASSIGNMENTS = [
+  {
+    courseId: 1001,
+    courseTitle: "Computer Engineering Essentials",
+    assignmentId: 50001,
+    title: "Lab 5: OAuth",
+    type: "INDIVIDUAL",
+    isSubmitted: false,
+    submittedAt: iso(0),
+    outDate: iso(now - DAY),
+    dueDate: iso(now + 2 * DAY),
+    tab: "TO_DO_THIS_WEEK",
+  },
+  {
+    courseId: 1001,
+    courseTitle: "Computer Engineering Essentials",
+    assignmentId: 50003,
+    title: "Lab 6: GraphQL",
+    type: "INDIVIDUAL",
+    isSubmitted: false,
+    submittedAt: iso(0),
+    outDate: iso(now),
+    dueDate: "2027-01-08T16:59:00.000Z",
+    tab: "TO_DO_LATER",
+  },
+  {
+    courseId: 1002,
+    courseTitle: "Calculus II",
+    assignmentId: 60001,
+    title: "Problem set 3",
+    type: "INDIVIDUAL",
+    isSubmitted: true,
+    submittedAt: iso(now - 3600),
+    outDate: iso(now - 2 * DAY),
+    dueDate: iso(now + 5 * 3600),
+    tab: "SUBMITTED",
+  },
+];
+
+async function handleAlpha(req, res, url) {
+  const bearer = req.headers.authorization?.replace(/^Bearer /, "");
+  if (url.pathname === "/__test/alpha" && req.method === "PUT") {
+    let raw = "";
+    for await (const c of req) raw += c;
+    alpha.enabled = Boolean(JSON.parse(raw || "{}").enabled);
+    alpha.tokens.clear();
+    alpha.refresh.clear();
+    return json(res, 200, { ok: true });
+  }
+  if (!alpha.enabled) return json(res, 503, { error: { message: "alpha disabled" } });
+  if (req.method === "POST" && url.pathname.startsWith("/v2/auth/")) {
+    let raw = "";
+    for await (const c of req) raw += c;
+    const body = JSON.parse(raw || "{}");
+    const ok =
+      url.pathname === "/v2/auth/login"
+        ? alpha.codes.delete(body.code)
+        : alpha.refresh.delete(body.refresh_token);
+    if (!ok) return json(res, 401, { error: { message: "invalid" } });
+    const access = randomUUID();
+    const refresh = randomUUID();
+    alpha.tokens.add(access);
+    alpha.refresh.add(refresh);
+    return json(res, 200, { data: { access_token: access, refresh_token: refresh } });
+  }
+  if (!bearer || !alpha.tokens.has(bearer))
+    return json(res, 401, { error: { message: "unauthorized" } });
+  if (url.pathname === "/v2/me/semesters")
+    return json(res, 200, { data: [{ semester: 2, year: "2026", isDefault: true }] });
+  if (url.pathname === "/v2/student/courses") return json(res, 200, { data: ALPHA_COURSES });
+  if (url.pathname === "/v2/student/assignments") {
+    const tab = url.searchParams.get("filter");
+    return json(res, 200, {
+      data: ALPHA_ASSIGNMENTS.filter((a) => a.tab === tab).map(({ tab: _, ...a }) => a),
+    });
+  }
+  return json(res, 404, { error: { message: "not found" } });
+}
+
 createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
+
+  if (url.pathname === "/__test/alpha" || url.pathname.startsWith("/v2/")) {
+    return handleAlpha(req, res, url);
+  }
+  // Alpha's OAuth client: a code only for a logged-in MCV session, like the real site.
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/oauth/authorize" &&
+    url.searchParams.get("client_id") === ALPHA_CLIENT_ID
+  ) {
+    if (!web.sessions.has(cookieOf(req, "mcv_session")))
+      return html(res, 200, "<form>Log in</form>");
+    const code = randomUUID();
+    alpha.codes.add(code);
+    res.writeHead(302, {
+      // Fixed target like the real client registration, never the caller's redirect_uri.
+      Location: `https://alpha.mycourseville.com/?code=${encodeURIComponent(code)}`,
+    });
+    return res.end();
+  }
 
   // MCV's own first-party OAuth client (the website login) shows the CU-SSO form.
   if (
