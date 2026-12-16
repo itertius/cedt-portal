@@ -49,7 +49,7 @@ export default async function LoginPage({
           {message}
         </p>
       ) : null}
-      <div className="stack">
+      <div className="stack card">
         {cunet ? <CunetForm next={next} disabled={!authConfigured} /> : null}
         {cedtEnabled ? (
           <>

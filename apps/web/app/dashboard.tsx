@@ -22,7 +22,7 @@ function TaskRow({ t, now }: { t: Task; now: Date }) {
   return (
     <li className={done ? "task done" : "task"}>
       <TaskCheckbox id={t.id} done={done} title={t.title} />
-      <span className="tag">{t.source.toUpperCase()}</span>
+      <span className={`tag src-${t.source}`}>{t.source.toUpperCase()}</span>
       <span className="task-title">
         {t.url ? (
           <a href={t.url} target="_blank" rel="noreferrer">
@@ -105,7 +105,7 @@ function TalentUpdates({ talent }: { talent: Data["talent"] }) {
       <ul className="tasks">
         {talent.updates.map((r) => (
           <li key={r.id} className="task activity">
-            <span className="tag">TALENT</span>
+            <span className="tag src-talent">TALENT</span>
             <span className="task-title">
               <a href={TALENT_REQUESTS_URL} target="_blank" rel="noreferrer">
                 {r.topic}
@@ -368,7 +368,7 @@ export function Dashboard({
           <ul className="tasks">
             {data.activities.map((a) => (
               <li key={a.activityId} className="task activity">
-                <span className="tag">TALENT</span>
+                <span className="tag src-talent">TALENT</span>
                 <span className="task-title">
                   <a href={TALENT_HOME} target="_blank" rel="noreferrer">
                     {a.name}
