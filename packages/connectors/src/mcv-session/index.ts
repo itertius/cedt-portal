@@ -53,8 +53,16 @@ const WRONG_PASSWORD_MARKERS = [
 ];
 const isAscii = (s: string) => [...s].every((c) => c.charCodeAt(0) < 128);
 
-/** Present on MCV pages only when logged in. */
-const LOGGED_IN_MARKER = "courseville-usermenutrigger";
+/**
+ * Present on MCV pages only when logged in. MCV renamed the old marker ("courseville-usermenutrigger")
+ * to "user-profile-trigger" in 2026-12, so accept either, plus the logout link.
+ */
+const LOGGED_IN_MARKERS = [
+  "user-profile-trigger",
+  "courseville-usermenutrigger",
+  "?q=courseville/logout",
+];
+export const isLoggedInPage = (html: string) => LOGGED_IN_MARKERS.some((m) => html.includes(m));
 
 /** Decode the few HTML entities MCV uses. "&amp;" goes last so "&amp;quot;" stays "&quot;". */
 const decode = (s: string) =>
@@ -152,15 +160,14 @@ export async function mcvLogin(
     signal: AbortSignal.timeout(20_000),
   });
   const text = await res.text();
-  if (!text.includes(LOGGED_IN_MARKER)) {
+  if (!isLoggedInPage(text)) {
     const lower = text.toLowerCase();
     if (WRONG_PASSWORD_MARKERS.some((m) => (isAscii(m) ? lower.includes(m) : text.includes(m)))) {
       throw new McvWrongPasswordError();
     }
     // Some flows land elsewhere first: confirm on the home page.
     const home = await (await f(`${base}/`, opts)).text();
-    if (!home.includes(LOGGED_IN_MARKER))
-      throw new McvLoginError("MyCourseVille login did not complete.");
+    if (!isLoggedInPage(home)) throw new McvLoginError("MyCourseVille login did not complete.");
   }
   return jar;
 }
