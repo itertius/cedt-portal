@@ -106,7 +106,7 @@ async function handleWeb(req, res, url) {
       res,
       200,
       loggedIn
-        ? '<div class="courseville-usermenutrigger">Test Student</div>'
+        ? '<div class="user-profile-trigger">Test Student</div>'
         : "<html><a>Log in</a></html>",
       { "Set-Cookie": "laravel_session=anon; Path=/" },
     );

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildSessionSnapshot,
+  isLoggedInPage,
   McvWrongPasswordError,
   mcvLogin,
   parseCourseTitle,
@@ -223,5 +224,14 @@ describe("snapshot", () => {
       courseSourceId: "85196",
       dueAt: new Date("2026-11-27T10:00:00Z"),
     });
+  });
+});
+
+describe("isLoggedInPage", () => {
+  it("accepts the current and the old marker, and the logout link; rejects a logged-out page", () => {
+    expect(isLoggedInPage('<div class="user-profile-trigger">me</div>')).toBe(true);
+    expect(isLoggedInPage('<div class="courseville-usermenutrigger">me</div>')).toBe(true);
+    expect(isLoggedInPage('<a href="?q=courseville/logout">Log out</a>')).toBe(true);
+    expect(isLoggedInPage("<html><a>Log in</a></html>")).toBe(false);
   });
 });
